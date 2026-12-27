@@ -67,7 +67,7 @@ function CustomArchNode({ data }: NodeProps<Node<ArchNodeData>>) {
   return (
     <div
       style={{ borderColor: meta.color, opacity: dimmed ? 0.25 : 1 }}
-      className={`w-[186px] rounded-lg border-[1.5px] bg-[var(--bg-surface)] px-3 py-2 shadow-sm transition-opacity ${
+      className={`architecture-node-surface w-[186px] rounded-lg border-[1.5px] bg-[var(--bg-surface)] px-3 py-2 shadow-sm transition-opacity ${
         raw.isExternal ? "border-dashed" : ""
       } ${ring}`}
     >

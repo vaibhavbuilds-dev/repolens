@@ -358,7 +358,7 @@ export function DashboardShell({ projectId }: { projectId: string }) {
   );
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="dashboard-shell flex h-screen overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Desktop Sidebar */}
       <aside className="hidden w-60 shrink-0 border-r border-[var(--border-default)] bg-[var(--bg-surface)] lg:block">
         {SidebarContent}
