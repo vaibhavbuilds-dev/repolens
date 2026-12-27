@@ -496,3 +496,31 @@ pre,
     box-shadow: 24px 0 70px rgba(0, 0, 0, 0.35);
   }
 }
+
+
+.architecture-node-surface {
+  background: linear-gradient(145deg, rgba(25, 37, 57, 0.97), rgba(11, 16, 26, 0.98)) !important;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.3),
+    inset 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 -1px rgba(87, 139, 255, 0.08);
+  backdrop-filter: blur(12px);
+  transform-style: preserve-3d;
+  transition: box-shadow 220ms ease, filter 220ms ease, background 220ms ease;
+}
+
+.architecture-node-surface:hover {
+  filter: brightness(1.12);
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.38),
+    0 0 24px rgba(65, 125, 255, 0.14),
+    inset 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.dashboard-shell .react-flow__edge-path {
+  filter: drop-shadow(0 0 3px rgba(83, 145, 255, 0.2));
+}
+
+.dashboard-shell .react-flow__background pattern circle {
+  fill: rgba(128, 160, 220, 0.22);
+}
