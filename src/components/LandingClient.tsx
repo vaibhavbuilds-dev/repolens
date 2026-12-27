@@ -11,7 +11,6 @@ import {
   Code2,
   FolderGit2,
   GitBranch,
-  Layers3,
   Loader2,
   MessageSquareCode,
   Moon,
@@ -137,7 +136,7 @@ export function LandingClient({
   }
 
   return (
-    <div className="landing-shell min-h-screen overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div id="top" className="landing-shell min-h-screen overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <header className="landing-header sticky top-0 z-40 border-b border-white/10">
         <div className="mx-auto flex h-[76px] max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-12">
           <Link href="/" className="group flex items-center gap-3" aria-label="RepoLens home">
