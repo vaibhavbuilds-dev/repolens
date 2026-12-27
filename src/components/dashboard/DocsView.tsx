@@ -12,6 +12,9 @@ import {
 import { MarkdownRenderer } from "../MarkdownRenderer";
 import type { DocIssue } from "@/lib/types";
 
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]";
+
 interface DocFileItem {
   id: string;
   path: string;
@@ -117,22 +120,25 @@ export function DocsView({
 
   if (loading) {
     return (
-      <div className="flex h-full items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
-        <Loader2 className="h-4 w-4 animate-spin" />
+      <div className="flex h-full items-center justify-center gap-2.5 text-sm text-[var(--text-muted)]">
+        <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
         Loading project documentation…
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+    <div className="rl-view mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
+      <header className="flex flex-col justify-between gap-5 px-1 pt-2 sm:flex-row sm:items-end sm:px-2">
         <div>
-          <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight">
-            <BookOpen className="h-5 w-5 text-blue-500" />
+          <p className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)] flex items-center gap-2">
+            <BookOpen className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+            Knowledge
+          </p>
+          <h1 className="rl-display mt-3 text-4xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-5xl">
             Documentation &amp; Project Knowledge
           </h1>
-          <p className="text-xs text-[var(--text-muted)]">
+          <p className="mt-4 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
             Search repo docs, verify referenced paths/scripts against code, and generate downloadable Markdown documentation.
           </p>
         </div>
@@ -141,37 +147,37 @@ export function DocsView({
           type="button"
           onClick={handleGenerateDoc}
           disabled={generating}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+          className="rl-btn rl-btn-primary shrink-0 disabled:opacity-50"
         >
           {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FilePlus2 className="h-3.5 w-3.5" />}
           Generate Documentation
         </button>
-      </div>
+      </header>
 
       {/* Potentially Outdated Documentation Alerts */}
       {docIssues.length > 0 && (
-        <section className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
-          <h2 className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+        <section className="rounded-3xl bg-amber-500/10 p-5 sm:p-6">
+          <h2 className="mb-4 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-700 dark:text-amber-300">
             <AlertTriangle className="h-4 w-4" />
             Potentially Outdated References ({docIssues.length})
           </h2>
-          <div className="space-y-2">
+          <div className="space-y-3">
             {docIssues.map((issue) => (
               <div
                 key={issue.id}
-                className="rounded-lg border border-amber-500/20 bg-[var(--bg-surface)] p-3 text-xs"
+                className="rounded-3xl bg-[var(--bg-surface)] p-4 text-xs sm:p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium text-[var(--text-primary)]">{issue.message}</span>
+                  <span className="text-[13px] font-medium leading-5 text-[var(--text-primary)]">{issue.message}</span>
                   <button
                     type="button"
                     onClick={() => onOpenFile(issue.docPath, issue.line)}
-                    className="font-mono text-[11px] text-blue-600 hover:underline dark:text-blue-400"
+                    className={`shrink-0 rounded-full bg-[var(--bg-subtle)] px-3 py-1.5 font-mono text-[11px] font-medium text-[var(--accent)] transition-colors hover:bg-[var(--bg-hover)] hover:underline ${focusRing}`}
                   >
                     {issue.docPath}:{issue.line}
                   </button>
                 </div>
-                <pre className="mt-1.5 whitespace-pre-wrap break-words rounded bg-[var(--bg-subtle)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                <pre className="mt-3 whitespace-pre-wrap break-words rounded-2xl bg-[var(--bg-subtle)] px-4 py-3 font-mono text-[11px] leading-5 text-[var(--text-secondary)]">
                   {issue.excerpt}
                 </pre>
               </div>
@@ -180,38 +186,41 @@ export function DocsView({
         </section>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-4">
         {/* Sidebar list */}
-        <aside className="space-y-4 lg:col-span-1">
+        <aside className="rl-panel space-y-6 rounded-3xl bg-[var(--bg-surface)] lg:sticky lg:top-6 lg:col-span-1">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search docs…"
-              className="w-full rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] py-1.5 pl-8 pr-2 text-xs focus:border-blue-500 focus:outline-none"
+              aria-label="Search documentation"
+              style={{ paddingLeft: "2.25rem" }}
+              className="rl-input rounded-full text-xs"
             />
           </div>
 
           <div>
-            <h3 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            <h3 className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">
               Repository Docs ({filteredRepoDocs.length})
             </h3>
             {filteredRepoDocs.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)]">No matching docs.</p>
+              <p className="text-xs leading-5 text-[var(--text-muted)]">No matching docs.</p>
             ) : (
               <ul className="space-y-1">
                 {filteredRepoDocs.map((d) => (
                   <li key={d.id}>
                     <button
                       type="button"
+                      aria-current={selectedDoc?.kind === "repo" && selectedDoc.id === d.id ? "true" : undefined}
                       onClick={() => setSelectedDoc({ kind: "repo", id: d.id })}
-                      className={`w-full truncate rounded-md px-2.5 py-1.5 text-left font-mono text-[11px] ${
+                      className={`w-full truncate rounded-full px-3.5 py-2 text-left font-mono text-[11px] transition-colors ${
                         selectedDoc?.kind === "repo" && selectedDoc.id === d.id
-                          ? "bg-blue-600/15 font-medium text-blue-600 dark:text-blue-400"
-                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                      }`}
+                          ? "bg-[var(--bg-subtle)] font-semibold text-[var(--accent)] shadow-[inset_2px_0_0_var(--accent)]"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                      } ${focusRing}`}
                     >
                       {d.path}
                     </button>
@@ -223,7 +232,7 @@ export function DocsView({
 
           {generatedDocs.length > 0 && (
             <div>
-              <h3 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <h3 className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">
                 Generated Snapshots ({generatedDocs.length})
               </h3>
               <ul className="space-y-1">
@@ -231,12 +240,13 @@ export function DocsView({
                   <li key={g.id}>
                     <button
                       type="button"
+                      aria-current={selectedDoc?.kind === "generated" && selectedDoc.id === g.id ? "true" : undefined}
                       onClick={() => setSelectedDoc({ kind: "generated", id: g.id })}
-                      className={`w-full truncate rounded-md px-2.5 py-1.5 text-left text-[11px] ${
+                      className={`w-full truncate rounded-full px-3.5 py-2 text-left text-[11px] transition-colors ${
                         selectedDoc?.kind === "generated" && selectedDoc.id === g.id
-                          ? "bg-blue-600/15 font-medium text-blue-600 dark:text-blue-400"
-                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                      }`}
+                          ? "bg-[var(--bg-subtle)] font-semibold text-[var(--accent)] shadow-[inset_2px_0_0_var(--accent)]"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                      } ${focusRing}`}
                     >
                       {g.title}
                     </button>
@@ -248,18 +258,18 @@ export function DocsView({
         </aside>
 
         {/* Viewer */}
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 lg:col-span-3">
+        <div className="rl-panel min-w-0 rounded-3xl bg-[var(--bg-surface)] lg:col-span-3">
           {!activeContent ? (
-            <p className="py-12 text-center text-xs text-[var(--text-muted)]">
+            <p className="py-16 text-center text-sm leading-6 text-[var(--text-muted)]">
               Select a document on the left or click &ldquo;Generate Documentation&rdquo; to create a snapshot.
             </p>
           ) : (
             <>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-default)] pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-semibold">{activeContent.title}</span>
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                  <span className="break-all font-mono text-sm font-semibold text-[var(--text-primary)]">{activeContent.title}</span>
                   {activeContent.generated && (
-                    <span className="rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-400">
+                    <span className="inline-flex items-center rounded-full bg-[var(--accent-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]">
                       Generated Content {activeContent.revision ? `(${activeContent.revision})` : ""}
                     </span>
                   )}
@@ -267,7 +277,7 @@ export function DocsView({
                 <button
                   type="button"
                   onClick={() => handleDownload(activeContent.title, activeContent.content)}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-default)] px-2.5 py-1 text-xs hover:bg-[var(--bg-hover)]"
+                  className="rl-chip shrink-0"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Download .md

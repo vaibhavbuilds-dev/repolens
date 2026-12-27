@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, FileCode2, Loader2, Search, Terminal, Waypoints } from "lucide-react";
 
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]";
+
 interface SearchHit {
   id: string;
   type: "file" | "symbol" | "endpoint" | "import" | "code";
@@ -21,11 +24,11 @@ interface SearchFacets {
 }
 
 const TYPE_STYLE: Record<SearchHit["type"], string> = {
-  file: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
-  symbol: "bg-purple-500/15 text-purple-600 dark:text-purple-400",
-  endpoint: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-  import: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-  code: "bg-zinc-500/15 text-[var(--text-secondary)]",
+  file: "bg-[var(--accent-subtle)] text-[var(--accent)]",
+  symbol: "bg-[var(--bg-subtle)] text-[var(--text-primary)]",
+  endpoint: "bg-[var(--accent-subtle)] text-[var(--accent)]",
+  import: "bg-[var(--bg-subtle)] text-[var(--text-secondary)]",
+  code: "bg-[var(--bg-subtle)] text-[var(--text-secondary)]",
 };
 
 export function SearchView({
@@ -94,25 +97,28 @@ export function SearchView({
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
-      <div>
-        <h1 className="text-lg font-bold tracking-tight">Smart Code Search</h1>
-        <p className="text-xs text-[var(--text-muted)]">
+    <div className="rl-view mx-auto w-full max-w-5xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
+      <header className="px-1 pt-2 sm:px-2">
+        <p className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">Repository index</p>
+        <h1 className="rl-display mt-3 text-4xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-5xl">Smart Code Search</h1>
+        <p className="mt-4 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
           Instant deterministic search over files, symbols, API routes, imports, and code lines — no AI call required.
         </p>
-      </div>
+      </header>
 
       {/* Search Input & Filters */}
-      <div className="space-y-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
+      <div className="rl-panel space-y-4 rounded-3xl bg-[var(--bg-surface)]">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
           <input
             type="text"
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search files, functions, classes, /api/login, imports, or code text…"
-            className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] py-2.5 pl-10 pr-4 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            aria-label="Search the repository index"
+            style={{ paddingLeft: "2.75rem" }}
+            className="rl-input rounded-full"
           />
         </div>
 
@@ -121,7 +127,7 @@ export function SearchView({
             value={scope}
             onChange={(e) => setScope(e.target.value)}
             aria-label="Search scope"
-            className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
+            className="rl-input min-w-0 rounded-full text-xs"
           >
             <option value="all">All scopes</option>
             <option value="files">Files &amp; paths</option>
@@ -135,7 +141,7 @@ export function SearchView({
             value={lang}
             onChange={(e) => setLang(e.target.value)}
             aria-label="Filter by language"
-            className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
+            className="rl-input min-w-0 rounded-full text-xs"
           >
             <option value="">All languages</option>
             {facets.languages.map((l) => (
@@ -149,7 +155,7 @@ export function SearchView({
             value={folder}
             onChange={(e) => setFolder(e.target.value)}
             aria-label="Filter by folder"
-            className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
+            className="rl-input min-w-0 rounded-full text-xs"
           >
             <option value="">All folders</option>
             {facets.folders.map((f) => (
@@ -163,7 +169,7 @@ export function SearchView({
             value={ext}
             onChange={(e) => setExt(e.target.value)}
             aria-label="Filter by extension"
-            className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
+            className="rl-input min-w-0 rounded-full text-xs"
           >
             <option value="">All extensions</option>
             {facets.extensions.map((e) => (
@@ -177,7 +183,7 @@ export function SearchView({
             value={symbolType}
             onChange={(e) => setSymbolType(e.target.value)}
             aria-label="Filter by symbol type"
-            className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs"
+            className="rl-input min-w-0 rounded-full text-xs"
           >
             <option value="">All symbol types</option>
             <option value="function">Function</option>
@@ -193,42 +199,42 @@ export function SearchView({
 
       {/* Results */}
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-12 text-xs text-[var(--text-muted)]">
-          <Loader2 className="h-4 w-4 animate-spin" />
+        <div className="rl-panel flex items-center justify-center gap-2.5 rounded-3xl bg-[var(--bg-surface)] text-sm text-[var(--text-muted)]">
+          <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
           Searching index…
         </div>
       ) : !hasSearched ? (
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-8 text-center">
-          <p className="text-sm font-medium">Search across the entire indexed repository</p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
+        <div className="rl-panel rounded-3xl bg-[var(--bg-surface)] text-center">
+          <p className="text-base font-semibold text-[var(--text-primary)]">Search across the entire indexed repository</p>
+          <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
             Try searching <code className="font-mono">auth</code>, <code className="font-mono">/api/</code>, <code className="font-mono">Service</code>, or select a filter above.
           </p>
         </div>
       ) : results.length === 0 ? (
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-8 text-center">
-          <p className="text-sm font-medium">No matches found</p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
+        <div className="rl-panel rounded-3xl bg-[var(--bg-surface)] text-center">
+          <p className="text-base font-semibold text-[var(--text-primary)]">No matches found</p>
+          <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">
             Try broadening your query or clearing one of the active filters.
           </p>
         </div>
       ) : (
-        <div className="space-y-2">
-          <p className="text-xs text-[var(--text-muted)]">
+        <div className="space-y-3">
+          <p className="px-1 text-xs text-[var(--text-muted)]">
             Showing {results.length} of {total} result(s)
           </p>
           {results.map((hit) => (
             <div
               key={hit.id}
-              className="flex items-start justify-between gap-3 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-blue-500/40"
+              className="rl-panel flex items-start justify-between gap-4 rounded-3xl bg-[var(--bg-surface)] transition-transform hover:-translate-y-0.5"
             >
               <button
                 type="button"
                 onClick={() => onOpenFile(hit.filePath, hit.line)}
-                className="min-w-0 flex-1 text-left"
+                className={`min-w-0 flex-1 rounded-2xl text-left ${focusRing}`}
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${TYPE_STYLE[hit.type]}`}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${TYPE_STYLE[hit.type]}`}
                   >
                     {hit.type === "endpoint" ? (
                       <Waypoints className="h-2.5 w-2.5" />
@@ -239,16 +245,16 @@ export function SearchView({
                     )}
                     {hit.type}
                   </span>
-                  <span className="truncate font-mono text-xs font-semibold text-[var(--text-primary)]">
+                  <span className="truncate font-mono text-[13px] font-semibold text-[var(--text-primary)]">
                     {hit.title}
                   </span>
-                  <span className="text-[10px] text-[var(--text-muted)]">{hit.language}</span>
+                  <span className="rl-chip">{hit.language}</span>
                 </div>
-                <p className="mt-1 truncate font-mono text-[11px] text-[var(--text-muted)]">
+                <p className="mt-2 truncate font-mono text-[11px] text-[var(--text-muted)]">
                   {hit.subtitle}
                 </p>
                 {hit.snippet && (
-                  <pre className="mt-1.5 overflow-x-auto rounded border border-[var(--border-default)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                  <pre className="mt-3 overflow-x-auto rounded-2xl bg-[var(--bg-subtle)] px-4 py-3 font-mono text-[11px] leading-5 text-[var(--text-secondary)]">
                     {hit.snippet}
                   </pre>
                 )}
@@ -257,7 +263,8 @@ export function SearchView({
                 type="button"
                 onClick={() => handleCopy(hit)}
                 title="Copy file path"
-                className="shrink-0 rounded border border-[var(--border-default)] p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                aria-label="Copy file path"
+                className="rl-chip shrink-0 justify-center"
               >
                 {copiedId === hit.id ? (
                   <Check className="h-3.5 w-3.5 text-emerald-500" />
