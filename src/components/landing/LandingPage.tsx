@@ -121,25 +121,34 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
 
   return (
     <div ref={rootRef} className="min-h-screen bg-[#eef0f6] text-[#111318] antialiased">
-      {/* Floating header — no bar, just controls */}
-      <header className="fixed inset-x-0 top-0 z-40">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between px-5 py-5 sm:px-10">
-          <Link href="/" className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-            <BrandLogo className="h-7 w-7" />
+      {/*
+        Floating header — a translucent, blurred pill bar so the wordmark and
+        controls stay readable over both the pale page and the dark graph
+        card / dark section scrolling underneath. The bar carries its own
+        surface + text colour (light treatment by default, inverted under
+        .dark), so contrast never depends on what is behind it.
+      */}
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-40 px-3 pt-3 sm:px-5 sm:pt-4">
+        <div className="pointer-events-auto mx-auto flex max-w-[1400px] items-center justify-between gap-3 rounded-full bg-[#eef0f6]/75 py-2 pl-4 pr-2 text-[#111318] shadow-[0_12px_40px_-16px_rgba(17,19,24,0.35)] ring-1 ring-black/5 backdrop-blur-xl backdrop-saturate-150 dark:bg-[#0a0b10]/70 dark:text-white dark:shadow-[0_12px_40px_-16px_rgba(0,0,0,0.8)] dark:ring-white/10 sm:pl-5">
+          <Link
+            href="/"
+            className="flex shrink-0 items-center gap-2.5 rounded-full py-1 pr-2 text-lg font-semibold tracking-tight"
+          >
+            <BrandLogo className="h-7 w-7 shrink-0" />
             RepoLens
           </Link>
-          <nav className="flex items-center gap-2.5">
+          <nav className="flex shrink-0 items-center gap-2">
             <a
               href="https://github.com/vaibhavbuilds-dev/repolens"
               target="_blank"
               rel="noreferrer"
-              className="hidden rounded-full bg-white/80 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest backdrop-blur transition hover:bg-white sm:block"
+              className="hidden rounded-full bg-white/70 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest transition hover:bg-white dark:bg-white/10 dark:hover:bg-white/20 sm:block"
             >
               GitHub •
             </a>
             <Link
               href={ctaHref}
-              className="rounded-full bg-[#111318] px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white transition hover:bg-blue-700"
+              className="rounded-full bg-[#111318] px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white transition hover:bg-blue-700 dark:bg-white dark:text-[#111318] dark:hover:bg-blue-600 dark:hover:text-white"
             >
               {signedIn ? "Dashboard •" : "Sign in •"}
             </Link>
@@ -277,7 +286,18 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
           </a>
           <Plus />
         </div>
-        <p aria-hidden="true" className="-mb-[0.23em] select-none text-center text-[19vw] font-bold leading-none tracking-tighter text-[#111318]">
+        {/*
+          Giant wordmark: sized with clamp() so the full word always fits
+          the footer's inner width — vw-driven on small screens, capped on
+          wide screens where the 1400px container stops growing (a bare
+          19vw overflowed that cap and clipped the final "NS"). The only
+          intentional crop is at the bottom, via the negative margin
+          inside the footer's overflow-hidden frame.
+        */}
+        <p
+          aria-hidden="true"
+          className="-mb-[0.18em] w-full max-w-full select-none whitespace-nowrap text-center text-[clamp(2.75rem,15.5vw,15rem)] font-bold leading-[0.85] tracking-tighter text-[#111318]"
+        >
           REPOLENS
         </p>
       </footer>

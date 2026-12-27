@@ -24,6 +24,9 @@ import type { FileListItem } from "./types";
 import { MarkdownRenderer } from "../MarkdownRenderer";
 import { ErrorBanner } from "../ErrorBanner";
 
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]";
+
 interface FileDetail extends FileListItem {
   content: string;
   parseNotes: string | null;
@@ -344,6 +347,7 @@ export function FileExplorerView({
         <div key={node.path}>
           <button
             type="button"
+            aria-expanded={expanded}
             onClick={() =>
               setExpandedDirs((prev) => {
                 const next = new Set(prev);
@@ -353,7 +357,7 @@ export function FileExplorerView({
               })
             }
             style={{ paddingLeft: `${depth * 12 + 8}px` }}
-            className="flex w-full items-center gap-1.5 rounded py-1 pr-2 text-left text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className={`flex w-full items-center gap-1.5 rounded-full py-1.5 pr-2.5 text-left text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ${focusRing}`}
           >
             {expanded ? (
               <ChevronDown className="h-3 w-3 shrink-0" />
@@ -361,9 +365,9 @@ export function FileExplorerView({
               <ChevronRight className="h-3 w-3 shrink-0" />
             )}
             {expanded ? (
-              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-blue-500/80" />
+              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
             ) : (
-              <Folder className="h-3.5 w-3.5 shrink-0 text-blue-500/70" />
+              <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             )}
             <span className="truncate font-medium">{node.name}</span>
           </button>
@@ -380,16 +384,17 @@ export function FileExplorerView({
         type="button"
         onClick={() => handleSelectFile(node.path)}
         style={{ paddingLeft: `${depth * 12 + 22}px` }}
-        className={`flex w-full items-center gap-1.5 rounded py-1 pr-2 text-left font-mono text-[11px] transition-colors ${
+        aria-current={active ? "true" : undefined}
+        className={`flex w-full items-center gap-1.5 rounded-full py-1.5 pr-2.5 text-left font-mono text-[11px] transition-colors ${
           active
-            ? "bg-blue-600/15 font-medium text-blue-600 dark:text-blue-400"
-            : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-        }`}
+            ? "bg-[var(--bg-subtle)] font-semibold text-[var(--accent)] shadow-[inset_2px_0_0_var(--accent)]"
+            : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+        } ${focusRing}`}
       >
         {isDoc ? (
-          <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+          <FileText className={`h-3.5 w-3.5 shrink-0 ${active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`} />
         ) : (
-          <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+          <FileCode2 className={`h-3.5 w-3.5 shrink-0 ${active ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`} />
         )}
         <span className="truncate">{node.name}</span>
         {node.file?.isImportant && (
@@ -400,25 +405,27 @@ export function FileExplorerView({
   }
 
   return (
-    <div className="flex h-full flex-col md:flex-row">
+    <div className="flex h-full min-h-0 flex-col gap-3 p-3 sm:p-4 md:flex-row">
       {/* Left Folder Tree */}
-      <aside className="flex max-h-64 w-full shrink-0 flex-col border-b border-[var(--border-default)] bg-[var(--bg-surface)] md:max-h-none md:w-64 md:border-b-0 md:border-r lg:w-72">
-        <div className="space-y-2 border-b border-[var(--border-default)] p-2.5">
+      <aside className="rl-panel rl-panel-flush flex max-h-64 w-full shrink-0 flex-col overflow-hidden rounded-3xl bg-[var(--bg-surface)] md:max-h-none md:w-64 lg:w-72">
+        <div className="space-y-2.5 p-4 pb-3">
+          <p className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">Explorer</p>
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
               placeholder="Filter files…"
-              className="w-full rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] py-1 pl-8 pr-2 text-xs focus:border-blue-500 focus:outline-none"
+              style={{ paddingLeft: "2.25rem" }}
+              className="rl-input rounded-full text-xs"
             />
           </div>
           <select
             value={extFilter}
             onChange={(e) => setExtFilter(e.target.value)}
             aria-label="Filter by extension"
-            className="w-full rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2 py-1 text-xs text-[var(--text-secondary)] focus:border-blue-500 focus:outline-none"
+            className="rl-input rounded-full text-xs"
           >
             <option value="">All extensions ({files.length})</option>
             {extensions.map((ext) => (
@@ -429,14 +436,14 @@ export function FileExplorerView({
           </select>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-1.5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
           {loadingTree ? (
-            <div className="flex items-center justify-center py-8 text-xs text-[var(--text-muted)]">
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            <div className="flex items-center justify-center py-10 text-sm text-[var(--text-muted)]">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin text-[var(--accent)]" />
               Loading tree…
             </div>
           ) : tree.length === 0 ? (
-            <p className="px-2 py-4 text-xs text-[var(--text-muted)]">No matching files.</p>
+            <p className="px-3 py-6 text-center text-xs leading-5 text-[var(--text-muted)]">No matching files.</p>
           ) : (
             tree.map((n) => renderTreeNode(n))
           )}
@@ -444,44 +451,44 @@ export function FileExplorerView({
       </aside>
 
       {/* Center Code Viewer + Right Context */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col xl:flex-row">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 xl:flex-row">
+        <div className="rl-panel rl-panel-flush flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-[var(--bg-surface)]">
           {loadingFile ? (
-            <div className="flex flex-1 items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
-              <Loader2 className="h-4 w-4 animate-spin" />
+            <div className="flex flex-1 items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
               Loading file content…
             </div>
           ) : fileError ? (
-            <div className="p-6">
+            <div className="p-6 sm:p-8">
               <ErrorBanner error={fileError} onRetry={() => selectedPath && loadFile(selectedPath)} />
             </div>
           ) : !selectedFile ? (
-            <div className="flex flex-1 items-center justify-center text-xs text-[var(--text-muted)]">
+            <div className="flex flex-1 items-center justify-center px-6 text-center text-sm leading-6 text-[var(--text-muted)]">
               Select a file from the tree to inspect its source code and symbols.
             </div>
           ) : (
             <>
               {/* File Toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-2.5">
+              <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-3 pt-5">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate font-mono text-xs font-semibold text-[var(--text-primary)]">
+                    <span title={selectedFile.path} className="truncate font-mono text-[13px] font-semibold text-[var(--text-primary)]">
                       {selectedFile.path}
                     </span>
-                    <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+                    <span className="rl-chip font-mono">
                       {selectedFile.language}
                     </span>
-                    <span className="text-[10px] text-[var(--text-muted)]">
+                    <span className="text-[11px] text-[var(--text-muted)]">
                       {selectedFile.lineCount} lines · {formatBytes(selectedFile.size)}
                     </span>
                     {selectedFile.analysisStatus === "redacted" && (
-                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                      <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                         Secrets redacted
                       </span>
                     )}
                   </div>
                   {selectedFile.parseNotes && (
-                    <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                    <p className="mt-1.5 text-[11px] leading-5 text-[var(--text-muted)]">
                       {selectedFile.parseNotes}
                     </p>
                   )}
@@ -491,7 +498,7 @@ export function FileExplorerView({
                   <button
                     type="button"
                     onClick={() => copyText(selectedFile.path, "path")}
-                    className="inline-flex items-center gap-1 rounded border border-[var(--border-default)] px-2 py-1 text-[11px] hover:bg-[var(--bg-hover)]"
+                    className="rl-chip"
                   >
                     {copiedKey === "path" ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
                     Copy Path
@@ -508,7 +515,7 @@ export function FileExplorerView({
                           : selectedFile.content;
                       copyText(snippet, "code");
                     }}
-                    className="inline-flex items-center gap-1 rounded border border-[var(--border-default)] px-2 py-1 text-[11px] hover:bg-[var(--bg-hover)]"
+                    className="rl-chip"
                   >
                     {copiedKey === "code" ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
                     {rangeStart && rangeEnd ? `Copy L${rangeStart}-${rangeEnd}` : "Copy Code"}
@@ -516,7 +523,7 @@ export function FileExplorerView({
                   <button
                     type="button"
                     onClick={() => onOpenImpact(selectedFile.path)}
-                    className="inline-flex items-center gap-1 rounded border border-[var(--border-default)] px-2 py-1 text-[11px] hover:bg-[var(--bg-hover)]"
+                    className="rl-chip"
                   >
                     <GitCompareArrows className="h-3 w-3" />
                     Impact
@@ -525,7 +532,7 @@ export function FileExplorerView({
                     type="button"
                     onClick={() => handleExplain()}
                     disabled={explaining}
-                    className="inline-flex items-center gap-1 rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                    className="rl-btn rl-btn-primary disabled:opacity-50"
                   >
                     {explaining ? (
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -541,12 +548,12 @@ export function FileExplorerView({
 
               {/* Explanation Panel */}
               {explanation && (
-                <div className="max-h-72 overflow-y-auto border-b border-blue-500/30 bg-blue-500/5 px-4 py-3">
+                <div className="mx-4 mb-3 max-h-72 overflow-y-auto rounded-3xl bg-[var(--bg-subtle)] px-5 py-4">
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                    <span className="inline-flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--accent)]">
                       <Sparkles className="h-3.5 w-3.5" />
                       {explanation.rangeLabel ? `Explanation (${explanation.rangeLabel})` : "File Explanation"}
-                      <span className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-normal text-[var(--text-muted)]">
+                      <span className="rl-chip font-mono font-normal">
                         {explanation.providerUsed}
                       </span>
                     </span>
@@ -554,7 +561,7 @@ export function FileExplorerView({
                       type="button"
                       onClick={() => setExplanation(null)}
                       aria-label="Close explanation"
-                      className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      className={`shrink-0 rounded-full p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] ${focusRing}`}
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -567,7 +574,7 @@ export function FileExplorerView({
               )}
 
               {/* Range hint */}
-              <div className="flex items-center justify-between border-b border-[var(--border-default)] bg-[var(--bg-subtle)] px-4 py-1 text-[10px] text-[var(--text-muted)]">
+              <div className="mx-4 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-full bg-[var(--bg-subtle)] px-4 py-2 text-[11px] leading-5 text-[var(--text-muted)]">
                 <span>Click a line number to focus, Shift+Click another line to select a range for explanation.</span>
                 {rangeStart && (
                   <button
@@ -576,7 +583,7 @@ export function FileExplorerView({
                       setRangeStart(null);
                       setRangeEnd(null);
                     }}
-                    className="text-blue-600 hover:underline dark:text-blue-400"
+                    className={`shrink-0 rounded-full px-2 py-0.5 font-semibold text-[var(--accent)] hover:underline ${focusRing}`}
                   >
                     Clear selection
                   </button>
@@ -584,7 +591,7 @@ export function FileExplorerView({
               </div>
 
               {/* Code Lines */}
-              <div ref={codeContainerRef} className="flex-1 overflow-auto bg-[var(--bg-canvas)] font-mono text-xs leading-5">
+              <div ref={codeContainerRef} className="min-h-0 flex-1 overflow-auto bg-[var(--bg-surface)] pb-4 font-mono text-xs leading-6">
                 <table className="w-full border-collapse">
                   <tbody>
                     {highlightedLines.map((htmlLine, idx) => {
@@ -599,18 +606,19 @@ export function FileExplorerView({
                         <tr
                           key={lineNum}
                           id={`code-line-${lineNum}`}
-                          className={isFocused ? "bg-blue-500/15" : "hover:bg-[var(--bg-subtle)]/60"}
+                          className={isFocused ? "bg-[var(--bg-subtle)] shadow-[inset_3px_0_0_var(--accent)]" : "hover:bg-[var(--bg-subtle)]"}
                         >
-                          <td className="w-12 select-none border-r border-[var(--border-default)] pr-2 text-right align-top text-[11px] text-[var(--text-muted)]">
+                          <td className="w-14 select-none pl-2 pr-3 text-right align-top text-[11px] text-[var(--text-muted)]">
                             <button
                               type="button"
+                              aria-label={`Line ${lineNum}`}
                               onClick={(e) => handleLineClick(lineNum, e.shiftKey)}
-                              className="w-full py-0 text-right hover:text-blue-500"
+                              className={`w-full rounded-full px-1 text-right transition-colors hover:text-[var(--accent)] ${focusRing}`}
                             >
                               {lineNum}
                             </button>
                           </td>
-                          <td className="whitespace-pre pl-3 pr-4">
+                          <td className="whitespace-pre pl-2 pr-6">
                             <span
                               className="hljs"
                               dangerouslySetInnerHTML={{ __html: htmlLine || " " }}
@@ -628,21 +636,21 @@ export function FileExplorerView({
 
         {/* Right Context Sidebar */}
         {selectedFile && (
-          <aside className="hidden w-64 shrink-0 overflow-y-auto border-l border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5 text-xs xl:block">
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          <aside className="rl-panel hidden w-72 shrink-0 overflow-y-auto rounded-3xl bg-[var(--bg-surface)] text-xs xl:block">
+            <h3 className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">
               Symbols ({selectedFile.symbols.length})
             </h3>
             {selectedFile.symbols.length === 0 ? (
-              <p className="mb-4 text-[11px] text-[var(--text-muted)]">No symbols extracted.</p>
+              <p className="mb-6 text-xs leading-5 text-[var(--text-muted)]">No symbols extracted.</p>
             ) : (
-              <ul className="mb-4 space-y-1">
+              <ul className="mb-6 space-y-1">
                 {selectedFile.symbols.map((s) => (
                   <li key={`${s.name}-${s.startLine}`}>
-                    <div className="flex items-center justify-between gap-1 rounded px-1.5 py-1 hover:bg-[var(--bg-subtle)]">
+                    <div className="flex items-center justify-between gap-1 rounded-full py-1 pl-3 pr-1.5 transition-colors hover:bg-[var(--bg-subtle)]">
                       <button
                         type="button"
                         onClick={() => setHighlightLine(s.startLine)}
-                        className="min-w-0 flex-1 truncate text-left font-mono text-[11px] text-[var(--text-primary)]"
+                        className={`min-w-0 flex-1 truncate rounded-full text-left font-mono text-[11px] text-[var(--text-primary)] ${focusRing}`}
                         title={s.signature}
                       >
                         {s.name}
@@ -651,7 +659,7 @@ export function FileExplorerView({
                         type="button"
                         onClick={() => handleExplain(s.startLine, s.endLine)}
                         title={`Explain ${s.name}`}
-                        className="shrink-0 text-[10px] text-blue-600 hover:underline dark:text-blue-400"
+                        className={`shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--bg-hover)] ${focusRing}`}
                       >
                         L{s.startLine}
                       </button>
@@ -661,36 +669,36 @@ export function FileExplorerView({
               </ul>
             )}
 
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            <h3 className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">
               Imports ({selectedFile.imports.length})
             </h3>
             {selectedFile.imports.length === 0 ? (
-              <p className="mb-4 text-[11px] text-[var(--text-muted)]">None detected.</p>
+              <p className="mb-6 text-xs leading-5 text-[var(--text-muted)]">None detected.</p>
             ) : (
-              <ul className="mb-4 space-y-1 font-mono text-[11px]">
+              <ul className="mb-6 space-y-1 font-mono text-[11px]">
                 {selectedFile.imports.slice(0, 15).map((imp, idx) => (
                   <li key={`${imp.specifier}-${idx}`} className="truncate">
                     {imp.resolvedPath ? (
                       <button
                         type="button"
                         onClick={() => handleSelectFile(imp.resolvedPath!)}
-                        className="truncate text-blue-600 hover:underline dark:text-blue-400"
+                        className={`block max-w-full truncate rounded-full px-2 py-1 font-mono text-[11px] font-medium text-[var(--accent)] transition-colors hover:bg-[var(--bg-subtle)] hover:underline ${focusRing}`}
                       >
                         {imp.resolvedPath}
                       </button>
                     ) : (
-                      <span className="text-[var(--text-muted)]">{imp.specifier}</span>
+                      <span className="block truncate px-2 py-1 text-[var(--text-muted)]">{imp.specifier}</span>
                     )}
                   </li>
                 ))}
               </ul>
             )}
 
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            <h3 className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">
               Used By ({selectedFile.incomingDeps.length})
             </h3>
             {selectedFile.incomingDeps.length === 0 ? (
-              <p className="text-[11px] text-[var(--text-muted)]">No indexed dependents.</p>
+              <p className="text-xs leading-5 text-[var(--text-muted)]">No indexed dependents.</p>
             ) : (
               <ul className="space-y-1 font-mono text-[11px]">
                 {Array.from(new Set(selectedFile.incomingDeps.map((d) => d.sourcePath))).map((src) => (
@@ -698,7 +706,7 @@ export function FileExplorerView({
                     <button
                       type="button"
                       onClick={() => handleSelectFile(src)}
-                      className="truncate text-emerald-600 hover:underline dark:text-emerald-400"
+                      className={`block max-w-full truncate rounded-full px-2 py-1 font-mono text-[11px] font-medium text-[var(--accent)] transition-colors hover:bg-[var(--bg-subtle)] hover:underline ${focusRing}`}
                     >
                       {src}
                     </button>

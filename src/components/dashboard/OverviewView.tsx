@@ -25,70 +25,80 @@ interface OverviewViewProps {
   onNavigate: (tab: DashboardTab) => void;
 }
 
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)]";
+
 export function OverviewView({ project, onOpenFile, onNavigate }: OverviewViewProps) {
   const [showExcluded, setShowExcluded] = useState(false);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
-      {/* Header Banner */}
-      <div className="flex flex-col justify-between gap-4 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 md:flex-row md:items-start">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight">{project.name}</h1>
-            {project.primaryLanguage && (
-              <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-0.5 text-xs font-medium text-blue-600 dark:text-blue-400">
-                {project.primaryLanguage}
+    <div className="rl-view space-y-8 lg:space-y-10">
+      {/* Hero header — editorial, borderless */}
+      <header className="px-1 pt-2 sm:px-2">
+        <p className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
+          Project overview
+        </p>
+        <div className="mt-3 flex flex-col justify-between gap-6 md:flex-row md:items-end">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="rl-display break-words text-4xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-5xl">
+                {project.name}
+              </h1>
+              {project.primaryLanguage && (
+                <span className="rl-chip">
+                  {project.primaryLanguage}
+                </span>
+              )}
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--text-muted)]">
+              <span>Owner: {project.owner ?? "local"}</span>
+              <span className="inline-flex items-center gap-1">
+                <GitBranch className="h-3 w-3" aria-hidden="true" />
+                {project.defaultBranch}
               </span>
-            )}
+              {project.commitHash && (
+                <span className="font-mono">rev: {project.commitHash}</span>
+              )}
+              <span>Analysed {formatRelativeDate(project.lastAnalyzedAt)}</span>
+              {project.repoUrl && (
+                <a
+                  href={project.repoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`inline-flex items-center gap-1 rounded-full font-medium text-[var(--accent)] hover:underline ${focusRing}`}
+                >
+                  GitHub
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+            <p className="mt-5 max-w-3xl text-base leading-relaxed text-[var(--text-secondary)]">
+              {project.summary}
+            </p>
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-muted)]">
-            <span>Owner: {project.owner ?? "local"}</span>
-            <span className="inline-flex items-center gap-1">
-              <GitBranch className="h-3 w-3" />
-              {project.defaultBranch}
-            </span>
-            {project.commitHash && (
-              <span className="font-mono">rev: {project.commitHash}</span>
-            )}
-            <span>Analysed {formatRelativeDate(project.lastAnalyzedAt)}</span>
-            {project.repoUrl && (
-              <a
-                href={project.repoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-blue-600 hover:underline dark:text-blue-400"
-              >
-                GitHub
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
+
+          <div className="flex shrink-0 flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate("architecture")}
+              className={`rl-btn rl-btn-primary ${focusRing}`}
+            >
+              <Layers className="h-4 w-4" aria-hidden="true" />
+              View Architecture
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("ask")}
+              className={`rl-btn rl-btn-ghost ${focusRing}`}
+            >
+              Ask RepoLens
+            </button>
           </div>
-          <p className="mt-3 max-w-3xl text-sm leading-relaxed text-[var(--text-secondary)]">
-            {project.summary}
-          </p>
         </div>
+      </header>
 
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigate("architecture")}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700"
-          >
-            <Layers className="h-3.5 w-3.5" />
-            View Architecture
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate("ask")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-medium hover:bg-[var(--bg-hover)]"
-          >
-            Ask RepoLens
-          </button>
-        </div>
-      </div>
-
-      {/* Key Metrics */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      {/* Key metrics — borderless stat panels */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
         {[
           { label: "Files Analysed", value: project.totalFiles, sub: `${project.excludedCount} excluded` },
           { label: "Folders", value: project.totalFolders, sub: `${project.totalLines.toLocaleString()} lines` },
@@ -98,42 +108,47 @@ export function OverviewView({ project, onOpenFile, onNavigate }: OverviewViewPr
         ].map((stat, idx) => (
           <div
             key={stat.label}
-            className={`rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 ${
+            className={`rl-panel ${
               idx === 4 ? "col-span-2 sm:col-span-1" : ""
             }`}
           >
-            <p className="text-xs text-[var(--text-muted)]">{stat.label}</p>
-            <p className="mt-1 font-mono text-2xl font-semibold tracking-tight">
+            <p className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              {stat.label}
+            </p>
+            <p className="rl-display mt-3 font-mono text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
               {stat.value}
             </p>
-            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{stat.sub}</p>
+            <p className="mt-1.5 text-xs text-[var(--text-muted)]">{stat.sub}</p>
           </div>
         ))}
       </div>
 
-      {/* How This Project Works + Language Distribution */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="space-y-5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 lg:col-span-2">
+      {/* How this project works + language distribution */}
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
+        <section className="rl-panel space-y-7 lg:col-span-2">
           <div>
-            <h2 className="flex items-center gap-2 text-sm font-semibold">
-              <Compass className="h-4 w-4 text-blue-500" />
+            <p className="rl-eyebrow flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
+              <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+              Orientation
+            </p>
+            <h2 className="rl-section-title mt-2">
               How this project works
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)] sm:text-[15px]">
               {project.architectureSummary}
             </p>
           </div>
 
           {project.frameworks.length > 0 && (
             <div>
-              <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
+              <h3 className="rl-eyebrow mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
                 Detected Frameworks &amp; Tooling
               </h3>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {project.frameworks.map((fw) => (
                   <span
                     key={fw}
-                    className="rounded-md border border-[var(--border-default)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)]"
+                    className="rl-chip"
                   >
                     {fw}
                   </span>
@@ -144,15 +159,16 @@ export function OverviewView({ project, onOpenFile, onNavigate }: OverviewViewPr
 
           {project.metadata.externalServices && project.metadata.externalServices.length > 0 && (
             <div>
-              <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
+              <h3 className="rl-eyebrow mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
                 Detected Integrations &amp; External Services
               </h3>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {project.metadata.externalServices.map((svc) => (
                   <span
                     key={svc}
-                    className="rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-700 dark:text-emerald-300"
+                    className="rl-chip"
                   >
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--text-muted)]" aria-hidden="true" />
                     {svc}
                   </span>
                 ))}
@@ -164,46 +180,53 @@ export function OverviewView({ project, onOpenFile, onNavigate }: OverviewViewPr
             <button
               type="button"
               onClick={() => onNavigate("docs")}
-              className="flex w-full items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-left text-xs hover:bg-amber-500/15"
+              className={`flex w-full items-center justify-between gap-3 rounded-2xl bg-amber-500/10 px-5 py-3.5 text-left text-xs transition hover:bg-amber-500/15 ${focusRing}`}
             >
-              <span className="flex items-center gap-2 text-amber-700 dark:text-amber-300">
-                <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span className="flex items-center gap-2.5 text-amber-700 dark:text-amber-300">
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {project.docIssues.length} potentially outdated documentation reference(s) detected
               </span>
-              <span className="font-medium text-amber-700 dark:text-amber-300">Inspect →</span>
+              <span className="shrink-0 font-medium text-amber-700 dark:text-amber-300">Inspect →</span>
             </button>
           )}
-        </div>
+        </section>
 
-        {/* Language Distribution */}
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5">
-          <h2 className="text-sm font-semibold">Language Distribution</h2>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">Measured by indexed line count</p>
+        {/* Language distribution */}
+        <section className="rl-panel">
+          <p className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
+            Composition
+          </p>
+          <h2 className="rl-section-title mt-2">
+            Language Distribution
+          </h2>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">Measured by indexed line count</p>
 
           {project.languages.length === 0 ? (
-            <p className="mt-4 text-xs text-[var(--text-muted)]">No source languages detected.</p>
+            <p className="mt-6 text-xs text-[var(--text-muted)]">No source languages detected.</p>
           ) : (
             <>
-              <div className="mt-4 flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+              <div className="mt-6 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
                 {project.languages.map((l) => (
                   <div
                     key={l.language}
+                    className="h-full rounded-full"
                     style={{ width: `${Math.max(l.percentage, 1)}%`, backgroundColor: l.color }}
                     title={`${l.language}: ${l.percentage}%`}
                   />
                 ))}
               </div>
-              <ul className="mt-4 space-y-2">
+              <ul className="mt-6 space-y-3">
                 {project.languages.map((l) => (
-                  <li key={l.language} className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-2">
+                  <li key={l.language} className="flex items-center justify-between gap-3 text-xs">
+                    <span className="flex min-w-0 items-center gap-2.5">
                       <span
-                        className="h-2.5 w-2.5 rounded-full"
+                        className="h-2 w-2 shrink-0 rounded-full"
                         style={{ backgroundColor: l.color }}
+                        aria-hidden="true"
                       />
-                      <span className="font-medium text-[var(--text-primary)]">{l.language}</span>
+                      <span className="truncate font-medium text-[var(--text-primary)]">{l.language}</span>
                     </span>
-                    <span className="font-mono text-[var(--text-muted)]">
+                    <span className="shrink-0 font-mono text-[var(--text-muted)]">
                       {l.percentage}% ({l.files}f)
                     </span>
                   </li>
@@ -211,63 +234,67 @@ export function OverviewView({ project, onOpenFile, onNavigate }: OverviewViewPr
               </ul>
             </>
           )}
-        </div>
+        </section>
       </div>
 
-      {/* Important Starting Points */}
-      <section className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-semibold">Important Starting Points</h2>
-            <p className="text-xs text-[var(--text-muted)]">
-              Click any file to open it directly in the File Explorer.
-            </p>
-          </div>
-        </div>
+      {/* Important starting points */}
+      <section className="rl-panel">
+        <p className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
+          Start here
+        </p>
+        <h2 className="rl-section-title mt-2">
+          Important Starting Points
+        </h2>
+        <p className="mt-1 text-xs text-[var(--text-muted)]">
+          Click any file to open it directly in the File Explorer.
+        </p>
         {project.entryPoints.length === 0 ? (
-          <p className="text-xs text-[var(--text-muted)]">No standard entry points detected.</p>
+          <p className="mt-6 text-xs text-[var(--text-muted)]">No standard entry points detected.</p>
         ) : (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {project.entryPoints.map((ep) => (
               <button
                 key={ep.path}
                 type="button"
                 onClick={() => onOpenFile(ep.path)}
-                className="group flex items-start justify-between gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3 text-left transition-colors hover:border-blue-500/50 hover:bg-[var(--bg-subtle)]"
+                className={`group flex items-start justify-between gap-3 rounded-2xl bg-[var(--bg-subtle)] p-4 text-left transition hover:bg-[var(--bg-hover)] ${focusRing}`}
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <FileCode2 className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+                  <div className="flex items-center gap-2">
+                    <FileCode2 className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
                     <span className="truncate font-mono text-xs font-medium text-[var(--text-primary)]">
                       {ep.path}
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">{ep.reason}</p>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-muted)]">{ep.reason}</p>
                 </div>
-                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover:text-blue-500" />
+                <ArrowUpRight
+                  className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition group-hover:text-[var(--accent)]"
+                  aria-hidden="true"
+                />
               </button>
             ))}
           </div>
         )}
       </section>
 
-      {/* Config / Tests / Docs Grid */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
-          <h3 className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            <FileCode2 className="h-3.5 w-3.5" />
+      {/* Config / tests / docs */}
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-3">
+        <section className="rl-panel">
+          <h3 className="rl-eyebrow mb-4 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+            <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
             Configuration Files ({project.configFiles.length})
           </h3>
           {project.configFiles.length === 0 ? (
             <p className="text-xs text-[var(--text-muted)]">None detected</p>
           ) : (
-            <ul className="space-y-1">
+            <ul className="space-y-2">
               {project.configFiles.slice(0, 10).map((f) => (
                 <li key={f}>
                   <button
                     type="button"
                     onClick={() => onOpenFile(f)}
-                    className="truncate font-mono text-xs text-blue-600 hover:underline dark:text-blue-400"
+                    className={`max-w-full truncate rounded-full font-mono text-xs text-[var(--accent)] hover:underline ${focusRing}`}
                   >
                     {f}
                   </button>
@@ -275,42 +302,42 @@ export function OverviewView({ project, onOpenFile, onNavigate }: OverviewViewPr
               ))}
             </ul>
           )}
-        </div>
+        </section>
 
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
-          <h3 className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            <TestTube2 className="h-3.5 w-3.5" />
+        <section className="rl-panel">
+          <h3 className="rl-eyebrow mb-4 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+            <TestTube2 className="h-3.5 w-3.5" aria-hidden="true" />
             Test Directories ({project.testDirs.length})
           </h3>
           {project.testDirs.length === 0 ? (
             <p className="text-xs text-[var(--text-muted)]">No test directories detected</p>
           ) : (
-            <ul className="space-y-1.5">
+            <ul className="space-y-2">
               {project.testDirs.map((d) => (
-                <li key={d} className="flex items-center gap-1.5 font-mono text-xs text-[var(--text-secondary)]">
-                  <Folder className="h-3.5 w-3.5 text-emerald-500" />
-                  {d}
+                <li key={d} className="flex items-center gap-2 font-mono text-xs text-[var(--text-secondary)]">
+                  <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                  <span className="truncate">{d}</span>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </section>
 
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
-          <h3 className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            <FileText className="h-3.5 w-3.5" />
+        <section className="rl-panel">
+          <h3 className="rl-eyebrow mb-4 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
             Documentation ({project.docFiles.length})
           </h3>
           {project.docFiles.length === 0 ? (
             <p className="text-xs text-[var(--text-muted)]">No documentation files detected</p>
           ) : (
-            <ul className="space-y-1">
+            <ul className="space-y-2">
               {project.docFiles.slice(0, 10).map((f) => (
                 <li key={f}>
                   <button
                     type="button"
                     onClick={() => onOpenFile(f)}
-                    className="truncate font-mono text-xs text-blue-600 hover:underline dark:text-blue-400"
+                    className={`max-w-full truncate rounded-full font-mono text-xs text-[var(--accent)] hover:underline ${focusRing}`}
                   >
                     {f}
                   </button>
@@ -318,45 +345,51 @@ export function OverviewView({ project, onOpenFile, onNavigate }: OverviewViewPr
               ))}
             </ul>
           )}
-        </div>
+        </section>
       </div>
 
-      {/* Important Dependencies Table */}
+      {/* Important dependencies */}
       {project.dependencies.length > 0 && (
-        <section className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5">
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <Package className="h-4 w-4 text-blue-500" />
+        <section className="rl-panel">
+          <p className="rl-eyebrow flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
+            <Package className="h-3.5 w-3.5" aria-hidden="true" />
+            Packages
+          </p>
+          <h2 className="rl-section-title mt-2">
             Important Dependencies ({project.dependencies.length})
           </h2>
-          <div className="overflow-x-auto rounded-lg border border-[var(--border-default)]">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-muted)]">
+          <div className="mt-6 overflow-x-auto rounded-2xl bg-[var(--bg-canvas)]">
+            <table className="w-full min-w-[560px] text-left text-xs">
+              <thead className="text-[var(--text-muted)]">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Package</th>
-                  <th className="px-3 py-2 font-medium">Version</th>
-                  <th className="px-3 py-2 font-medium">Scope</th>
-                  <th className="px-3 py-2 font-medium">Ecosystem</th>
-                  <th className="px-3 py-2 font-medium">Manifest</th>
+                  <th className="px-4 py-3 font-medium">Package</th>
+                  <th className="px-4 py-3 font-medium">Version</th>
+                  <th className="px-4 py-3 font-medium">Scope</th>
+                  <th className="px-4 py-3 font-medium">Ecosystem</th>
+                  <th className="px-4 py-3 font-medium">Manifest</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-default)]">
+              <tbody>
                 {project.dependencies.slice(0, 30).map((dep, i) => (
-                  <tr key={`${dep.name}-${dep.sourceFile}-${i}`} className="hover:bg-[var(--bg-subtle)]/50">
-                    <td className="px-3 py-2 font-mono font-medium text-[var(--text-primary)]">
+                  <tr
+                    key={`${dep.name}-${dep.sourceFile}-${i}`}
+                    className="border-t border-[var(--border-default)] transition hover:bg-[var(--bg-subtle)]/60"
+                  >
+                    <td className="px-4 py-3 font-mono font-medium text-[var(--text-primary)]">
                       {dep.name}
                     </td>
-                    <td className="px-3 py-2 font-mono text-[var(--text-secondary)]">{dep.version}</td>
-                    <td className="px-3 py-2">
-                      <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] uppercase text-[var(--text-secondary)]">
+                    <td className="px-4 py-3 font-mono text-[var(--text-secondary)]">{dep.version}</td>
+                    <td className="px-4 py-3">
+                      <span className="rl-chip uppercase tracking-wide">
                         {dep.scope}
                       </span>
                     </td>
-                    <td className="px-3 py-2 text-[var(--text-secondary)]">{dep.ecosystem}</td>
-                    <td className="px-3 py-2">
+                    <td className="px-4 py-3 text-[var(--text-secondary)]">{dep.ecosystem}</td>
+                    <td className="px-4 py-3">
                       <button
                         type="button"
                         onClick={() => onOpenFile(dep.sourceFile)}
-                        className="font-mono text-blue-600 hover:underline dark:text-blue-400"
+                        className={`rounded-full font-mono text-[var(--accent)] hover:underline ${focusRing}`}
                       >
                         {dep.sourceFile}
                       </button>
@@ -369,31 +402,36 @@ export function OverviewView({ project, onOpenFile, onNavigate }: OverviewViewPr
         </section>
       )}
 
-      {/* Excluded Files Transparency */}
-      <section className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)]">
+      {/* Excluded files transparency */}
+      <section className="rl-panel overflow-hidden">
         <button
           type="button"
+          aria-expanded={showExcluded}
           onClick={() => setShowExcluded((v) => !v)}
-          className="flex w-full items-center justify-between px-5 py-3.5 text-left text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          className={`flex w-full items-center justify-between gap-3 rounded-full text-left text-sm font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] ${focusRing}`}
         >
-          <span className="flex items-center gap-2">
-            {showExcluded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+          <span className="flex items-center gap-2.5">
+            {showExcluded ? (
+              <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
             Excluded Files &amp; Analysis Transparency ({project.excludedCount})
           </span>
-          <span className="text-[11px] text-[var(--text-muted)]">
+          <span className="rl-chip shrink-0">
             {showExcluded ? "Hide" : "Inspect exclusions"}
           </span>
         </button>
         {showExcluded && (
-          <div className="border-t border-[var(--border-default)] px-5 py-3">
+          <div className="pt-5">
             {project.excludedFiles.length === 0 ? (
               <p className="text-xs text-[var(--text-muted)]">
                 No files were excluded during this analysis run.
               </p>
             ) : (
-              <ul className="max-h-64 space-y-1 overflow-y-auto font-mono text-[11px]">
+              <ul className="max-h-64 space-y-1 overflow-y-auto rounded-2xl bg-[var(--bg-canvas)] p-4 font-mono text-[11px]">
                 {project.excludedFiles.map((ex, i) => (
-                  <li key={`${ex.path}-${i}`} className="flex items-center justify-between gap-4 py-0.5">
+                  <li key={`${ex.path}-${i}`} className="flex items-center justify-between gap-4 py-1">
                     <span className="truncate text-[var(--text-primary)]">{ex.path}</span>
                     <span className="shrink-0 text-[var(--text-muted)]">{ex.reason}</span>
                   </li>

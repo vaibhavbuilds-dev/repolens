@@ -15,6 +15,9 @@ import { MarkdownRenderer } from "../MarkdownRenderer";
 import { ErrorBanner } from "../ErrorBanner";
 import type { ErrorDetail, SourceCitation } from "@/lib/types";
 
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]";
+
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -199,46 +202,48 @@ export function AskView({
   }
 
   return (
-    <div className="flex h-full flex-col md:flex-row">
+    <div className="flex h-full min-h-0 flex-col gap-3 p-3 sm:p-4 md:flex-row">
       {/* Conversation History Sidebar */}
-      <aside className="flex max-h-44 w-full shrink-0 flex-col border-b border-[var(--border-default)] bg-[var(--bg-surface)] md:max-h-none md:w-60 md:border-b-0 md:border-r">
-        <div className="border-b border-[var(--border-default)] p-3">
+      <aside className="rl-panel rl-panel-flush flex max-h-44 w-full shrink-0 flex-col overflow-hidden rounded-3xl bg-[var(--bg-surface)] md:max-h-none md:w-64">
+        <div className="space-y-3 p-4 pb-2">
+          <p className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">Conversations</p>
           <button
             type="button"
             onClick={() => {
               setActiveConvId(null);
               setError(null);
             }}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+            className="rl-btn rl-btn-primary w-full"
           >
             <MessageSquarePlus className="h-3.5 w-3.5" />
             New Chat
           </button>
         </div>
-        <div className="flex-1 space-y-1 overflow-y-auto p-2">
+        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">
           {loadingConversations ? (
-            <p className="flex items-center gap-2 px-2 py-3 text-[11px] text-[var(--text-muted)]">
+            <p className="flex items-center gap-2 px-3 py-4 text-xs text-[var(--text-muted)]">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Loading conversations…
             </p>
           ) : conversations.length === 0 ? (
-            <p className="px-2 py-3 text-[11px] text-[var(--text-muted)]">
+            <p className="px-3 py-4 text-xs leading-5 text-[var(--text-muted)]">
               No conversations yet.
             </p>
           ) : (
             conversations.map((c) => (
               <div
                 key={c.id}
-                className={`group flex items-center justify-between gap-1 rounded-md px-2 py-1.5 text-xs ${
+                className={`group flex items-center justify-between gap-1 rounded-full py-1 pl-3.5 pr-1.5 text-xs transition-colors ${
                   c.id === activeConvId
-                    ? "bg-blue-600/10 text-blue-600 dark:text-blue-400"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                    ? "bg-[var(--bg-subtle)] font-semibold text-[var(--accent)] shadow-[inset_2px_0_0_var(--accent)]"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 <button
                   type="button"
+                  aria-current={c.id === activeConvId ? "true" : undefined}
                   onClick={() => setActiveConvId(c.id)}
-                  className="min-w-0 flex-1 truncate text-left"
+                  className={`min-w-0 flex-1 truncate rounded-full py-1 text-left ${focusRing}`}
                 >
                   {c.title}
                 </button>
@@ -247,7 +252,7 @@ export function AskView({
                   onClick={() => handleDeleteConversation(c.id)}
                   aria-label={`Delete conversation: ${c.title}`}
                   disabled={deletingId === c.id || sending}
-                  className="shrink-0 rounded p-0.5 text-[var(--text-muted)] hover:text-red-500 disabled:opacity-40"
+                  className={`shrink-0 rounded-full p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-red-500 disabled:opacity-40 ${focusRing}`}
                 >
                   {deletingId === c.id ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -262,9 +267,9 @@ export function AskView({
       </aside>
 
       {/* Main Chat Pane */}
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="rl-panel rl-panel-flush flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-[var(--bg-surface)]">
         {aiStatus && !aiStatus.configured && (
-          <div className="flex items-start gap-2.5 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+          <div className="mx-4 mt-4 flex items-start gap-2.5 rounded-3xl bg-amber-500/10 px-5 py-4 text-xs leading-5 text-amber-800 dark:text-amber-300 sm:mx-6">
             <Info className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
               <strong>No AI provider configured:</strong> RepoLens runs in{" "}
@@ -277,21 +282,22 @@ export function AskView({
         )}
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-          <div className="mx-auto max-w-3xl space-y-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+          <div className="mx-auto max-w-3xl space-y-6">
             {!activeConversation || activeConversation.messages.length === 0 ? (
-              <div className="py-8 text-center">
-                <h1 className="text-lg font-bold">Ask RepoLens</h1>
-                <p className="mx-auto mt-1 max-w-md text-xs text-[var(--text-secondary)]">
+              <div className="py-10 text-center sm:py-14">
+                <p className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">Evidence first</p>
+                <h1 className="rl-display mt-3 text-4xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-5xl">Ask RepoLens</h1>
+                <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-[var(--text-secondary)]">
                   Ask questions about this repository. RepoLens shows clickable file and line references when it can verify them, and tells you when the available code is not enough.
                 </p>
-                <div className="mt-6 grid grid-cols-1 gap-2 text-left sm:grid-cols-2">
+                <div className="mt-8 grid grid-cols-1 gap-3 text-left sm:grid-cols-2">
                   {SUGGESTED_QUESTIONS.map((q) => (
                     <button
                       key={q}
                       type="button"
                       onClick={() => submitQuestion(q)}
-                      className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] transition-colors hover:border-blue-500/50 hover:text-[var(--text-primary)]"
+                      className={`rounded-3xl bg-[var(--bg-subtle)] px-5 py-4 text-sm leading-6 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] ${focusRing}`}
                     >
                       {q}
                     </button>
@@ -305,27 +311,32 @@ export function AskView({
                   className={msg.role === "user" ? "flex justify-end" : "flex justify-start"}
                 >
                   {msg.role === "user" ? (
-                    <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-blue-600 px-4 py-2.5 text-sm text-white">
+                    <div className="max-w-[85%] rounded-3xl rounded-br-lg bg-[var(--text-primary)] px-5 py-3 text-sm leading-6 text-[var(--bg-canvas)]">
                       {msg.content}
                     </div>
                   ) : (
-                    <div className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
-                      <div className="mb-2 flex items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
-                        <span className="flex items-center gap-2">
-                          <span className="font-mono uppercase">
+                    <div className="w-full min-w-0 rounded-3xl bg-[var(--bg-canvas)] p-5 sm:p-6">
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="rl-chip font-mono uppercase">
                             {msg.aiProvider ?? "repolens"}
                           </span>
-                          <span className={`rounded px-1.5 py-0.5 font-sans normal-case ${msg.isVerified
-                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                            : "bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                          <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${msg.isVerified
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                           }`}>
+                            {msg.isVerified ? (
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
                             {msg.isVerified ? "Evidence checked" : "Not verified"}
                           </span>
                         </span>
                         <button
                           type="button"
                           onClick={() => handleCopyAnswer(msg)}
-                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                          className="rl-chip"
                         >
                           {copiedId === msg.id ? (
                             <Check className="h-3 w-3 text-emerald-500" />
@@ -339,19 +350,19 @@ export function AskView({
                       <MarkdownRenderer content={msg.content} onOpenFile={onOpenFile} />
 
                       {msg.sources && msg.sources.length > 0 ? (
-                        <div className="mt-4 border-t border-[var(--border-default)] pt-3">
-                          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                        <div className="mt-6">
+                          <p className="rl-eyebrow text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">
                             Verified Source References ({msg.sources.length})
                           </p>
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="flex flex-wrap gap-2">
                             {msg.sources.map((src, idx) => (
                               <button
                                 key={`${src.filePath}-${src.startLine}-${idx}`}
                                 type="button"
                                 onClick={() => onOpenFile(src.filePath, src.startLine)}
-                                className="inline-flex items-center gap-1.5 rounded-md border border-blue-500/30 bg-blue-500/10 px-2 py-1 font-mono text-[11px] text-blue-600 hover:bg-blue-500/20 dark:text-blue-400"
+                                className="rl-citation text-left font-medium"
                               >
-                                <FileCode2 className="h-3 w-3" />
+                                <FileCode2 className="h-3.5 w-3.5 shrink-0" />
                                 {src.filePath}
                                 {src.startLine ? `:${src.startLine}` : ""}
                               </button>
@@ -359,7 +370,7 @@ export function AskView({
                           </div>
                         </div>
                       ) : (
-                        <p className="mt-3 border-t border-[var(--border-default)] pt-3 text-[11px] text-[var(--text-muted)]">
+                        <p className="mt-5 rounded-2xl bg-amber-500/10 px-4 py-3 text-xs leading-5 text-amber-800 dark:text-amber-300">
                           No source citation was verified for this response. Treat repository-specific details as unconfirmed.
                         </p>
                       )}
@@ -370,8 +381,8 @@ export function AskView({
             )}
 
             {sending && (
-              <div role="status" aria-live="polite" className="flex items-center gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3 text-xs text-[var(--text-muted)]">
-                <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
+              <div role="status" aria-live="polite" className="flex items-center gap-2.5 rounded-full bg-[var(--bg-canvas)] px-5 py-3 text-xs text-[var(--text-muted)]">
+                <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
                 Retrieving repository evidence…
               </div>
             )}
@@ -392,9 +403,9 @@ export function AskView({
             e.preventDefault();
             submitQuestion(question);
           }}
-          className="border-t border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3"
+          className="px-4 pb-4 pt-2 sm:px-6 sm:pb-6"
         >
-          <div className="mx-auto flex max-w-3xl gap-2">
+          <div className="mx-auto flex max-w-3xl items-center gap-2.5">
             <input
               type="text"
               value={question}
@@ -402,13 +413,13 @@ export function AskView({
               disabled={sending}
               aria-label="Ask a question about this repository"
               placeholder="Ask about this repository's code, routes, auth, database, or setup…"
-              className="flex-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
+              className="rl-input min-w-0 flex-1 rounded-full"
             />
             <button
               type="submit"
               disabled={sending || !question.trim()}
               aria-label="Send question"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+              className="rl-btn rl-btn-primary shrink-0 disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
               <span className="hidden sm:inline">Ask</span>
