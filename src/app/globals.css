@@ -437,3 +437,62 @@ pre,
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* Precision workspace layer */
+.dashboard-shell {
+  background:
+    radial-gradient(ellipse at 78% 0%, rgba(42, 84, 190, 0.07), transparent 32%),
+    var(--bg-canvas);
+}
+
+.dashboard-shell > aside {
+  background: rgba(10, 14, 22, 0.96);
+  border-color: rgba(160, 181, 220, 0.12);
+}
+
+.dashboard-shell > div > header {
+  background: rgba(10, 14, 22, 0.88);
+  border-color: rgba(160, 181, 220, 0.12);
+  backdrop-filter: blur(18px);
+}
+
+.dashboard-shell nav button {
+  border: 1px solid transparent;
+  transition: background 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms ease;
+}
+
+.dashboard-shell nav button:hover {
+  transform: translateX(2px);
+}
+
+.dashboard-shell nav button[aria-current="page"],
+.dashboard-shell nav button.bg-blue-600\/10 {
+  border-color: rgba(91, 145, 255, 0.14);
+  background: linear-gradient(90deg, rgba(55, 107, 235, 0.17), rgba(55, 107, 235, 0.055));
+  box-shadow: inset 2px 0 rgba(109, 164, 255, 0.9);
+}
+
+.dashboard-shell main {
+  background-image: radial-gradient(rgba(139, 166, 220, 0.1) 0.65px, transparent 0.65px);
+  background-size: 22px 22px;
+}
+
+.dashboard-shell [class*="rounded-xl"][class*="border"] {
+  border-color: rgba(155, 177, 218, 0.14);
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.12);
+}
+
+.dashboard-shell button:focus-visible,
+.dashboard-shell a:focus-visible,
+.landing-shell button:focus-visible,
+.landing-shell a:focus-visible {
+  outline: 2px solid #79b5ff;
+  outline-offset: 3px;
+}
+
+@media (max-width: 1023px) {
+  .dashboard-shell > aside {
+    box-shadow: 24px 0 70px rgba(0, 0, 0, 0.35);
+  }
+}
