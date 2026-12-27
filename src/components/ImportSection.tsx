@@ -187,12 +187,12 @@ export function ImportSection({ onImported }: ImportSectionProps) {
   }
 
   return (
-    <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 shadow-sm">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div className="rl-stage p-7 sm:p-12">
+      <div className="relative z-10 mb-8 flex flex-wrap items-center justify-between gap-3">
         <div
           role="tablist"
           aria-label="Repository import method"
-          className="inline-flex rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)] p-1"
+          className="relative z-10 inline-flex rounded-full bg-white/10 p-1.5"
         >
           <button
             type="button"
@@ -202,10 +202,10 @@ export function ImportSection({ onImported }: ImportSectionProps) {
               setMode("github");
               setError(null);
             }}
-            className={`inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors ${
+            className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold transition-colors ${
               mode === "github"
-                ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                ? "bg-white text-black"
+                : "text-white/60 hover:text-white"
             }`}
           >
             <Github className="h-3.5 w-3.5" />
@@ -219,10 +219,10 @@ export function ImportSection({ onImported }: ImportSectionProps) {
               setMode("zip");
               setError(null);
             }}
-            className={`inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors ${
+            className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold transition-colors ${
               mode === "zip"
-                ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                ? "bg-white text-black"
+                : "text-white/60 hover:text-white"
             }`}
           >
             <FileArchive className="h-3.5 w-3.5" />
@@ -230,18 +230,18 @@ export function ImportSection({ onImported }: ImportSectionProps) {
           </button>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+        <span className="inline-flex items-center gap-1.5 text-xs text-white/50">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
           Static analysis only — repo code is never executed
         </span>
       </div>
 
       {mode === "github" ? (
-        <form onSubmit={handleGitHubSubmit} className="space-y-4">
+        <form onSubmit={handleGitHubSubmit} className="relative z-10 space-y-5">
           <div>
             <label
               htmlFor="github-url-input"
-              className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
+              className="mb-1.5 block rl-eyebrow mb-3 block !text-white/50"
             >
               Public GitHub Repository URL
             </label>
@@ -253,12 +253,12 @@ export function ImportSection({ onImported }: ImportSectionProps) {
                 onChange={(e) => setRepoUrl(e.target.value)}
                 placeholder="https://github.com/owner/repository"
                 disabled={isSubmitting}
-                className="flex-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
+                className="relative z-10 flex-1 rounded-full border border-white/15 bg-white/5 px-6 py-3.5 text-sm text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none disabled:opacity-60"
               />
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-black transition-transform hover:-translate-y-px disabled:opacity-60"
               >
                 {isSubmitting ? (
                   <>
@@ -271,13 +271,13 @@ export function ImportSection({ onImported }: ImportSectionProps) {
               </button>
             </div>
           </div>
-          <p className="text-xs text-[var(--text-muted)]">
+          <p className="text-xs text-white/50">
             Supports public <code className="font-mono">github.com</code> repositories (optional branch via{" "}
             <code className="font-mono">/tree/branch</code>). Private repositories require OAuth (planned for a future release) — download privately and use <strong>Upload ZIP</strong> instead.
           </p>
         </form>
       ) : (
-        <form onSubmit={handleZipSubmit} className="space-y-4">
+        <form onSubmit={handleZipSubmit} className="relative z-10 space-y-5">
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -326,7 +326,7 @@ export function ImportSection({ onImported }: ImportSectionProps) {
                 <p className="text-sm font-medium text-[var(--text-primary)]">
                   Drop a repository .zip archive here, or click to browse
                 </p>
-                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                <p className="mt-1 text-xs text-white/50">
                   GitHub import up to 100 MB · ZIP upload up to 25 MB (hosted site: ~4.5 MB platform cap) · Up to 1000 indexed source files · Path traversal &amp; zip-bomb protected
                 </p>
               </>
@@ -340,12 +340,12 @@ export function ImportSection({ onImported }: ImportSectionProps) {
               onChange={(e) => setCustomName(e.target.value)}
               placeholder="Optional project display name"
               disabled={isSubmitting}
-              className="flex-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
+              className="relative z-10 flex-1 rounded-full border border-white/15 bg-white/5 px-6 py-3 text-sm text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={isSubmitting || !zipFile}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3 text-sm font-semibold text-black transition-transform hover:-translate-y-px disabled:opacity-60"
             >
               {isSubmitting ? (
                 <>
