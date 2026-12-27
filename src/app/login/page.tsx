@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {
   const session = await auth();
-  if (session?.user?.id) redirect("/");
+  if (session?.user?.id) redirect("/dashboard");
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] px-4 text-[var(--text-primary)]">
@@ -20,7 +20,7 @@ export default async function LoginPage() {
           className="mt-7"
           action={async () => {
             "use server";
-            await signIn("github", { redirectTo: "/" });
+            await signIn("github", { redirectTo: "/dashboard" });
           }}
         >
           <button
