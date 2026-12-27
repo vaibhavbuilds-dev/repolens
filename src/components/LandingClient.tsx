@@ -109,8 +109,8 @@ export function LandingClient({
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-default)] bg-[var(--bg-canvas)]/90 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
+      <header className="sticky top-0 z-30 bg-[var(--bg-canvas)]/85 backdrop-blur-md">
+        <div className="mx-auto flex h-20 max-w-[1440px] items-center justify-between px-[5vw]">
           <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
             <BrandLogo className="h-6 w-6" />
             <span>RepoLens</span>
@@ -155,23 +155,23 @@ export function LandingClient({
 
       <main>
         {/* Hero */}
-        <section className="mx-auto max-w-6xl px-4 pb-14 pt-16 sm:px-6 sm:pt-20">
-          <div className="mx-auto max-w-3xl text-center">
-            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1 text-xs text-[var(--text-secondary)]">
+        <section className="mx-auto max-w-[1440px] px-[5vw] pb-20 pt-14 sm:pt-20">
+          <div className="max-w-4xl">
+            <div className="rl-eyebrow mb-8 flex items-center gap-2">
               <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
               Deterministic static analysis · Evidence-cited Q&amp;A
             </div>
-            <h1 className="text-3xl font-bold tracking-tight text-[var(--text-primary)] sm:text-5xl sm:leading-[1.1]">
-              Understand Any Codebase. Without Getting Lost.
+            <h1 className="rl-display text-5xl text-[var(--text-primary)] sm:text-7xl lg:text-8xl">
+              Understand any codebase. <span className="text-[var(--text-muted)]">Without getting lost.</span>
             </h1>
-            <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
+            <p className="mt-8 max-w-xl text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
               Turn unfamiliar repositories into interactive architecture maps, understandable documentation and searchable engineering knowledge.
             </p>
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center">
               <button
                 type="button"
                 onClick={scrollToImport}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 sm:w-auto"
+                className="rl-pill rl-pill-dark w-full sm:w-auto"
               >
                 Analyse a Repository
                 <ArrowRight className="h-4 w-4" />
@@ -180,7 +180,7 @@ export function LandingClient({
                 type="button"
                 onClick={handleExploreDemo}
                 disabled={loadingDemo}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-6 py-2.5 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-60 sm:w-auto"
+                className="rl-pill rl-pill-light w-full disabled:opacity-60 sm:w-auto"
               >
                 {loadingDemo ? (
                   <>
@@ -195,16 +195,16 @@ export function LandingClient({
             {demoError && <ErrorBanner error={demoError} onRetry={handleExploreDemo} className="mt-5 text-left" />}
           </div>
 
-          <div className="mt-12">
+          <div className="rl-stage mt-20 p-2 sm:p-4">
             <LandingGraphPreview demoProjectId={demoProjectId} />
           </div>
         </section>
 
         {/* How it works */}
         <section className="border-y border-[var(--border-default)] bg-[var(--bg-surface)] py-14">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mx-auto max-w-[1440px] px-[5vw] sm:px-6">
             <div className="mb-8">
-              <h2 className="text-xl font-semibold tracking-tight">How RepoLens works</h2>
+              <h2 className="rl-display text-4xl sm:text-5xl">How RepoLens works</h2>
               <p className="mt-1 text-sm text-[var(--text-secondary)]">
                 Static parsing first, optional AI synthesis second — never inventing relationships.
               </p>
@@ -229,7 +229,7 @@ export function LandingClient({
               ].map((item) => (
                 <div
                   key={item.step}
-                  className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-canvas)] p-5"
+                  className="rl-card p-8"
                 >
                   <span className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400">
                     STEP {item.step}
@@ -245,9 +245,9 @@ export function LandingClient({
         </section>
 
         {/* Features */}
-        <section id="features" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+        <section id="features" className="mx-auto max-w-[1440px] px-[5vw] py-16 sm:px-6">
           <div className="mb-8">
-            <h2 className="text-xl font-semibold tracking-tight">Built for real repository onboarding</h2>
+            <h2 className="rl-display text-4xl sm:text-5xl">Built for real repository onboarding</h2>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
               Every insight links directly to the source file and line range that supports it.
             </p>
@@ -279,7 +279,7 @@ export function LandingClient({
               return (
                 <div
                   key={feat.title}
-                  className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5"
+                  className="rl-card p-8"
                 >
                   <div className="mb-3 inline-flex rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)] p-2">
                     <Icon className="h-4 w-4 text-blue-600 dark:text-blue-400" />
@@ -295,11 +295,11 @@ export function LandingClient({
         </section>
 
         {/* Import Section */}
-        <section id="import-section" className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+        <section id="import-section" className="mx-auto max-w-[1440px] px-[5vw] pb-16 sm:px-6">
           <div className="mb-5">
-            <h2 className="text-xl font-semibold tracking-tight">Import a Repository</h2>
+            <h2 className="rl-display text-4xl sm:text-5xl">Import a Repository</h2>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              Analyse a public GitHub project or upload a local ZIP archive directly into your SQLite workspace.
+              Analyse a public GitHub project or upload a local ZIP archive directly into your workspace.
             </p>
           </div>
           <ImportSection />
@@ -307,18 +307,18 @@ export function LandingClient({
 
         {/* Recent Analyzed Projects */}
         {projects.length > 0 && (
-          <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+          <section className="mx-auto max-w-[1440px] px-[5vw] pb-16 sm:px-6">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-semibold tracking-tight">Recent Projects</h2>
+              <h2 className="rl-display text-4xl">Recent Projects</h2>
               <span className="text-xs text-[var(--text-muted)]">
-                Persisted locally in SQLite
+                Saved to your workspace
               </span>
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
               {projects.map((p) => (
                 <div
                   key={p.id}
-                  className="group flex flex-col justify-between rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--border-strong)]"
+                  className="rl-card group flex flex-col justify-between p-7"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
@@ -382,7 +382,7 @@ export function LandingClient({
           id="security"
           className="border-t border-[var(--border-default)] bg-[var(--bg-surface)] py-12"
         >
-          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mx-auto max-w-[1440px] px-[5vw] sm:px-6">
             <div className="flex items-start gap-3">
               <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />
               <div className="space-y-2">
@@ -400,7 +400,7 @@ export function LandingClient({
       </main>
 
       <footer className="border-t border-[var(--border-default)] py-6">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 text-xs text-[var(--text-muted)] sm:flex-row sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-between gap-2 px-[5vw] text-xs text-[var(--text-muted)] sm:flex-row sm:px-6">
           <div className="flex items-center gap-2">
             <BrandLogo className="h-4 w-4" />
             <span>RepoLens · Codebase Understanding Platform</span>
