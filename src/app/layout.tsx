@@ -4,9 +4,9 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 
 export const metadata: Metadata = {
-  title: "RepoLens — Understand Any Codebase. Without Getting Lost.",
+  title: "RepoLens — See Beyond the Code.",
   description:
-    "Turn unfamiliar repositories into interactive architecture maps, understandable documentation, and searchable engineering knowledge.",
+    "Turn complex repositories into systems you can see, understand and explore with architecture intelligence, code-flow tracing and evidence-led AI.",
 };
 
 export default function RootLayout({
