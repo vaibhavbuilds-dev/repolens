@@ -5,8 +5,8 @@ import { ArrowLeft, BrainCircuit, ShieldCheck, Search, Plus, Loader2 } from "luc
 type Finding={id:string;category:string;severity:string;confidence:string;title:string;explanation:string;filePath?:string|null;startLine?:number|null;recommendation?:string|null;evidence:string[]};
 type Run={id:string;readiness:string;score:number;coverage:number;summary:string;baseSha:string;headSha:string;checks:Array<{id:string;label:string;status:string;detail:string}>;findings:Finding[]};
 type Memory={id:string;category:string;title:string;description:string;reasoning?:string|null;status:string;confidence:string;stale:boolean;filePaths:string[];symbols:string[];evidence:string[]};
-export function VerificationMemoryView({projectId}:{projectId:string}){
- const [tab,setTab]=useState<"verify"|"memory">("verify"),[pr,setPr]=useState(""),[run,setRun]=useState<Run|null>(null),[runs,setRuns]=useState<Run[]>([]),[memories,setMemories]=useState<Memory[]>([]),[query,setQuery]=useState(""),[loading,setLoading]=useState(false),[error,setError]=useState(""),[form,setForm]=useState(false),[title,setTitle]=useState(""),[description,setDescription]=useState(""),[reasoning,setReasoning]=useState(""),[category,setCategory]=useState("decision");
+export function VerificationMemoryView({projectId,initialTab="verify"}:{projectId:string;initialTab?:"verify"|"memory"}){
+ const [tab,setTab]=useState<"verify"|"memory">(initialTab),[pr,setPr]=useState(""),[run,setRun]=useState<Run|null>(null),[runs,setRuns]=useState<Run[]>([]),[memories,setMemories]=useState<Memory[]>([]),[query,setQuery]=useState(""),[loading,setLoading]=useState(false),[error,setError]=useState(""),[form,setForm]=useState(false),[title,setTitle]=useState(""),[description,setDescription]=useState(""),[reasoning,setReasoning]=useState(""),[category,setCategory]=useState("decision");
  async function load(){
   const [vr,mr]=await Promise.all([fetch("/api/projects/"+projectId+"/verification"),fetch("/api/projects/"+projectId+"/engineering-memory"+(query?"?q="+encodeURIComponent(query):""))]);
   if(vr.ok){const d=await vr.json();setRuns(d.runs??[]);}
