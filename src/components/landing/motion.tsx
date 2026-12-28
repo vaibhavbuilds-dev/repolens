@@ -94,12 +94,12 @@ export function ScrollFillText({
       const vh = window.innerHeight;
       const progress = Math.min(
         1,
-        Math.max(0, (vh * 0.88 - rect.top) / (rect.height + vh * 0.45)),
+        Math.max(0, (vh * 0.95 - rect.top) / (rect.height + vh * 0.25)),
       );
       const lit = progress * spans.length;
       spans.forEach((span, i) => {
         const local = Math.min(1, Math.max(0, lit - i));
-        span.style.opacity = String(0.16 + local * 0.84);
+        span.style.opacity = String(0.45 + local * 0.55);
       });
     };
     const onScroll = () => {

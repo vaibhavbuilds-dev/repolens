@@ -1,99 +1,81 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { HeroStage } from "@/components/landing/HeroStage";
-import { MagneticLink, ScrollFillText, ScrollRibbon } from "@/components/landing/motion";
+import { MagneticLink, ScrollFillText } from "@/components/landing/motion";
+import "./landing.css";
 
-const FEATURES = [
-  {
-    tag: "ARCHITECTURE • GRAPH",
-    title: "See how it all connects",
-    body: "Every file is a node, every import a line. Verified connections are solid, inferred ones are dashed — the map never pretends.",
-  },
-  {
-    tag: "CODE FLOWS • FUNCTIONS",
-    title: "Follow one request end to end",
-    body: "From the button a user clicks to the database row it touches, traced function by function with evidence at each step.",
-  },
-  {
-    tag: "ASK • CITATIONS",
-    title: "Answers with receipts",
-    body: "Ask questions in plain words. Every answer carries file and line references that were checked against the code itself.",
-  },
-  {
-    tag: "IMPACT • SEARCH",
-    title: "Know what breaks before you touch it",
-    body: "Search the whole codebase, then see everything that depends on the file you are about to change.",
-  },
+/**
+ * Dark-first cinematic landing. One continuous graphite environment:
+ * hero 3D architecture stage -> problem -> transformation -> architecture
+ * -> code flow -> Ask evidence -> impact -> trust -> final CTA.
+ * Demo visuals are labelled; every claim matches shipped functionality.
+ */
+
+const FLOW = [
+  { label: "page.tsx", kind: "ENTRY", note: "User clicks Import" },
+  { label: "api/import", kind: "CONTROLLER", note: "URL validated, size bounded" },
+  { label: "analyzer.ts", kind: "SERVICE", note: "Files parsed, symbols extracted" },
+  { label: "resolver.ts", kind: "MODULE", note: "Imports mapped to files" },
+  { label: "postgres", kind: "DATABASE", note: "Project saved, owner-scoped" },
 ];
 
-function Plus({ className = "" }: { className?: string }) {
-  return (
-    <span aria-hidden="true" className={`select-none text-sm font-light text-neutral-400 ${className}`}>
-      +
-    </span>
-  );
-}
+const IMPACT = [
+  { file: "src/lib/ingestion/githubFetcher.ts", hits: "import route · analysis pipeline · 8 tests", level: "Direct" },
+  { file: "src/lib/analyzer/dependencyResolver.ts", hits: "architecture graph · code flows · impact view", level: "Direct" },
+  { file: "src/auth.ts", hits: "every project page · all project APIs", level: "Verified" },
+];
 
 export function LandingPage({ signedIn }: { signedIn: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const [flowStep, setFlowStep] = useState(0);
 
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     const items = root.querySelectorAll(".landing-reveal");
     const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("landing-reveal-visible");
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.15 },
+      (entries) => entries.forEach((e) => {
+        if (e.isIntersecting) { e.target.classList.add("landing-reveal-visible"); observer.unobserve(e.target); }
+      }),
+      { threshold: 0.12 },
     );
-    items.forEach((item) => observer.observe(item));
+    items.forEach((i) => observer.observe(i));
     return () => observer.disconnect();
   }, []);
 
+  // Code-flow demo: a request travelling the architecture, step by step.
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setFlowStep(FLOW.length - 1); return; }
+    const id = window.setInterval(() => setFlowStep((s) => (s + 1) % FLOW.length), 1600);
+    return () => window.clearInterval(id);
+  }, []);
+
   const ctaHref = signedIn ? "/dashboard" : "/login";
-  const ctaLabel = signedIn ? "Open dashboard" : "Continue with GitHub";
+  const ctaLabel = signedIn ? "Open dashboard" : "Explore RepoLens";
 
   return (
-    <div ref={rootRef} className="min-h-screen bg-[#eef0f6] text-[#111318] antialiased">
-      {/*
-        Floating header — a translucent, blurred pill bar so the wordmark and
-        controls stay readable over both the pale page and the dark graph
-        card / dark section scrolling underneath. The bar carries its own
-        surface + text colour (light treatment by default, inverted under
-        .dark), so contrast never depends on what is behind it.
-      */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-40 px-3 pt-3 sm:px-5 sm:pt-4">
-        <div className="pointer-events-auto mx-auto flex max-w-[1400px] items-center justify-between gap-3 rounded-full bg-[#eef0f6]/75 py-2 pl-4 pr-2 text-[#111318] shadow-[0_12px_40px_-16px_rgba(17,19,24,0.35)] ring-1 ring-black/5 backdrop-blur-xl backdrop-saturate-150 dark:bg-[#0a0b10]/70 dark:text-white dark:shadow-[0_12px_40px_-16px_rgba(0,0,0,0.8)] dark:ring-white/10 sm:pl-5">
-          <Link
-            href="/"
-            className="flex shrink-0 items-center gap-2.5 rounded-full py-1 pr-2 text-lg font-semibold tracking-tight"
-          >
-            <BrandLogo className="h-7 w-7 shrink-0" />
-            RepoLens
+    <div ref={rootRef} className="rl-immersive min-h-screen antialiased">
+      {/* Elegant integrated nav — gradient + blur, no floating grey pill */}
+      <header className="rl-nav fixed inset-x-0 top-0 z-40">
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between px-5 py-4 sm:px-10">
+          <Link href="/" className="flex items-center gap-2.5 text-lg font-semibold tracking-tight text-white">
+            <BrandLogo className="h-7 w-7 shrink-0" /> RepoLens
           </Link>
-          <nav className="flex shrink-0 items-center gap-2">
-            <a
-              href="https://github.com/vaibhavbuilds-dev/repolens"
-              target="_blank"
-              rel="noreferrer"
-              className="hidden rounded-full bg-white/70 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest transition hover:bg-white dark:bg-white/10 dark:hover:bg-white/20 sm:block"
-            >
-              GitHub •
+          <nav className="flex items-center gap-2 text-sm" aria-label="Primary">
+            <a href="#architecture" className="hidden px-3 py-2 text-neutral-300 transition hover:text-white md:block">Architecture</a>
+            <a href="#flows" className="hidden px-3 py-2 text-neutral-300 transition hover:text-white md:block">Code flows</a>
+            <a href="#ask" className="hidden px-3 py-2 text-neutral-300 transition hover:text-white md:block">Ask</a>
+            <a href="#trust" className="hidden px-3 py-2 text-neutral-300 transition hover:text-white md:block">Security</a>
+            <a href="https://github.com/vaibhavbuilds-dev/repolens" target="_blank" rel="noreferrer"
+              className="hidden rounded-full border border-white/20 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white transition hover:border-white/50 sm:block">
+              GitHub
             </a>
-            <Link
-              href={ctaHref}
-              className="rounded-full bg-[#111318] px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white transition hover:bg-blue-700 dark:bg-white dark:text-[#111318] dark:hover:bg-blue-600 dark:hover:text-white"
-            >
-              {signedIn ? "Dashboard •" : "Sign in •"}
+            <Link href={ctaHref}
+              className="rounded-full bg-blue-600 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white transition hover:bg-blue-500">
+              {signedIn ? "Dashboard" : "Sign in"}
             </Link>
           </nav>
         </div>
@@ -102,155 +84,186 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
       <main className="mx-auto max-w-[1400px] px-5 sm:px-10">
         {/* Hero */}
         <section className="pt-36 sm:pt-44">
-          <p className="landing-reveal text-xs font-semibold uppercase tracking-[0.3em] text-neutral-500">
-            Codebase understanding, without getting lost
+          <p className="landing-reveal text-xs font-semibold uppercase tracking-[0.3em] text-blue-300">
+            Engineering intelligence for unfamiliar codebases
           </p>
-          <h1 className="mt-8 max-w-5xl text-5xl font-semibold leading-[1.02] tracking-tight sm:text-7xl lg:text-8xl">
-            <span className="block overflow-hidden pb-1">
-              <span className="landing-line block">Understand any codebase.</span>
-            </span>
+          <h1 className="mt-8 max-w-5xl text-5xl font-semibold leading-[1.02] tracking-tight text-white sm:text-7xl lg:text-8xl">
+            <span className="block overflow-hidden pb-1"><span className="landing-line block">Understand any codebase.</span></span>
             <span className="block overflow-hidden pb-2">
-              <span className="landing-line block text-neutral-400" style={{ animationDelay: "0.14s" }}>
-                Without getting lost.
-              </span>
+              <span className="landing-line block text-neutral-400" style={{ animationDelay: "0.14s" }}>Without getting lost.</span>
             </span>
           </h1>
+          <p className="landing-reveal mt-8 max-w-2xl text-base leading-relaxed text-neutral-300 sm:text-lg">
+            Turn unfamiliar repositories into interactive architecture maps, understandable
+            documentation, and searchable engineering knowledge.
+          </p>
           <div className="landing-reveal mt-10 flex flex-wrap items-center gap-4">
-            <MagneticLink
-              href={ctaHref}
-              className="inline-block rounded-full bg-[#111318] px-8 py-4 text-sm font-semibold text-white hover:bg-blue-700"
-            >
-              {ctaLabel} •
+            <MagneticLink href={ctaHref} className="inline-block rounded-full bg-blue-600 px-8 py-4 text-sm font-semibold text-white hover:bg-blue-500">
+              {ctaLabel} →
             </MagneticLink>
-            <p className="max-w-sm text-sm leading-relaxed text-neutral-500">
-              Paste a GitHub repo link. RepoLens maps the architecture, traces the flows, and answers with citations.
-            </p>
+            <MagneticLink href={ctaHref} className="inline-block rounded-full border border-white/25 px-8 py-4 text-sm font-semibold text-white hover:border-white/60">
+              Explore demo project
+            </MagneticLink>
           </div>
         </section>
 
-        {/* Stage card — colour lives here */}
-        <section className="landing-reveal mt-20">
-          <div className="overflow-hidden rounded-[28px] bg-[#05070f] px-4 py-10 shadow-2xl sm:px-10">
+        {/* 3D architecture environment */}
+        <section id="architecture" className="landing-reveal mt-16 scroll-mt-28">
+          <div className="rl-stage-frame overflow-hidden rounded-[28px] px-4 py-10 sm:px-10">
             <HeroStage />
           </div>
-          <div className="mt-5 flex items-center justify-between text-xs uppercase tracking-[0.3em] text-neutral-400">
-            <Plus />
-            <span>Scroll to explore</span>
-            <Plus />
+          <p className="mt-5 text-center text-xs uppercase tracking-[0.3em] text-neutral-500">Scroll — the system becomes a map</p>
+        </section>
+
+        {/* Problem -> transformation */}
+        <section className="py-32 sm:py-40">
+          <h2 className="landing-reveal max-w-4xl text-4xl font-semibold leading-tight tracking-tight text-white sm:text-6xl">
+            Writing code is easy now. <span className="text-neutral-400">Understanding someone else&apos;s is not.</span>
+          </h2>
+          <ScrollFillText
+            className="mt-8 max-w-2xl text-base font-medium leading-relaxed text-neutral-100 sm:text-lg"
+            text="RepoLens reads a repository the way a careful engineer would — imports, calls, routes, models — and turns unfamiliar complexity into a connected architecture you can navigate. It never executes your code, and it separates verified facts from inferences, always."
+          />
+          <div className="landing-reveal mt-14 grid gap-4 font-mono text-sm sm:grid-cols-3">
+            {["unfamiliar repository", "static analysis", "connected architecture"].map((s, i) => (
+              <div key={s} className="rl-panel rounded-2xl p-6">
+                <p className="text-blue-300">0{i + 1}</p>
+                <p className="mt-3 text-neutral-200">{s}</p>
+                {i < 2 && <p aria-hidden="true" className="mt-2 text-neutral-500">→</p>}
+              </div>
+            ))}
           </div>
         </section>
 
-        {/* Statement */}
-        <section className="relative py-32 sm:py-44">
-          <ScrollRibbon />
-          <div className="relative">
-            <h2 className="landing-reveal max-w-4xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
-              Writing code is easy now. <span className="text-neutral-400">Understanding someone else&apos;s is not.</span>
-            </h2>
-            <ScrollFillText
-              className="mt-8 max-w-2xl text-base font-medium leading-relaxed text-[#111318] sm:text-lg"
-              text="RepoLens reads a repository the way a careful engineer would — imports, calls, routes, models — and turns it into a map you can actually navigate. It never executes your code, and it separates verified facts from inferences, always."
-            />
-          </div>
-        </section>
-
-        {/* Features */}
-        <section className="pb-32 sm:pb-44">
-          <div className="landing-reveal flex flex-wrap items-end justify-between gap-6">
-            <h2 className="text-5xl font-semibold tracking-tight sm:text-7xl">What it does</h2>
-            <p className="max-w-xs text-xs uppercase leading-relaxed tracking-widest text-neutral-500">
-              Four ways to stop guessing and start knowing
+        {/* Code flow demo */}
+        <section id="flows" className="scroll-mt-28 pb-32 sm:pb-40">
+          <p className="landing-reveal text-xs font-semibold uppercase tracking-[0.3em] text-blue-300">Code flows · demo</p>
+          <h2 className="landing-reveal mt-6 max-w-3xl text-4xl font-semibold tracking-tight text-white sm:text-6xl">
+            Follow every request. Understand every step.
+          </h2>
+          <div className="rl-panel landing-reveal mt-14 rounded-[28px] p-6 sm:p-10">
+            <div className="rl-flow-line h-[3px] rounded-full" aria-hidden="true" />
+            <ol className="mt-8 grid gap-4 sm:grid-cols-5">
+              {FLOW.map((f, i) => (
+                <li key={f.label}>
+                  <button type="button" onClick={() => setFlowStep(i)} aria-pressed={flowStep === i}
+                    className={`w-full rounded-2xl border p-4 text-left transition focus-visible:outline-2 focus-visible:outline-blue-400 ${
+                      flowStep === i ? "border-blue-400 bg-blue-500/15" : "border-white/10 bg-white/[0.03] hover:border-white/30"
+                    }`}>
+                    <span className={`rl-pulse-dot inline-block h-2 w-2 rounded-full ${flowStep === i ? "bg-sky-300" : "bg-neutral-600"}`} aria-hidden="true" />
+                    <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.25em] text-blue-300">{f.kind}</p>
+                    <p className="mt-1 font-mono text-sm text-white">{f.label}</p>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-6 text-sm text-neutral-300" aria-live="polite">
+              <span className="font-mono text-blue-300">{FLOW[flowStep].label}</span> — {FLOW[flowStep].note}.
+              In your repo, each step carries the function and line that prove it.
             </p>
           </div>
-          <div className="mt-14 grid gap-5 sm:grid-cols-2">
-            {FEATURES.map((f) => (
-              <article
-                key={f.title}
-                className="landing-reveal group rounded-[24px] bg-white p-8 transition duration-300 hover:-translate-y-1 hover:shadow-xl sm:p-10"
-              >
-                <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-blue-600">{f.tag}</p>
-                <h3 className="mt-5 text-2xl font-semibold tracking-tight sm:text-3xl">
-                  <span className="mr-0 inline-block w-0 overflow-hidden align-baseline text-blue-600 opacity-0 transition-all duration-300 group-hover:mr-2 group-hover:w-6 group-hover:opacity-100">
-                    →
-                  </span>
-                  {f.title}
-                </h3>
-                <p className="mt-4 leading-relaxed text-neutral-500">{f.body}</p>
+        </section>
+
+        {/* Ask evidence */}
+        <section id="ask" className="scroll-mt-28 pb-32 sm:pb-40">
+          <p className="landing-reveal text-xs font-semibold uppercase tracking-[0.3em] text-blue-300">Ask RepoLens</p>
+          <h2 className="landing-reveal mt-6 max-w-3xl text-4xl font-semibold tracking-tight text-white sm:text-6xl">
+            Ask the codebase. Get answers with evidence.
+          </h2>
+          <div className="mt-14 grid gap-5 lg:grid-cols-5">
+            <div className="rl-panel landing-reveal rounded-[28px] p-8 lg:col-span-3 sm:p-10">
+              <p className="text-sm text-neutral-400">You ask</p>
+              <p className="mt-2 text-2xl font-semibold text-white">“Where does login actually happen?”</p>
+              <p className="mt-8 text-sm text-neutral-400">RepoLens answers</p>
+              <p className="mt-2 leading-relaxed text-neutral-200">
+                GitHub sign-in is handled in the auth route, which creates a session and links
+                every project to its owner. Project pages and APIs check ownership before
+                anything is shown.
+              </p>
+              <p className="mt-6 text-sm text-neutral-400">
+                If the evidence is not in the code, RepoLens says so instead of inventing an answer.
+              </p>
+            </div>
+            <div className="rl-panel landing-reveal rounded-[28px] p-8 lg:col-span-2 sm:p-10">
+              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-emerald-300">● Evidence checked</p>
+              <ul className="mt-6 space-y-4 font-mono text-sm">
+                <li className="rounded-xl border border-white/10 bg-black/30 p-4">
+                  <span className="text-blue-300">src/auth.ts</span>
+                  <span className="block text-neutral-400">lines 12–48 · session + owner link</span>
+                </li>
+                <li className="rounded-xl border border-white/10 bg-black/30 p-4">
+                  <span className="text-blue-300">src/app/login/page.tsx</span>
+                  <span className="block text-neutral-400">lines 8–21 · sign-in entry</span>
+                </li>
+              </ul>
+              <p className="mt-6 text-sm leading-relaxed text-neutral-400">
+                Citations are validated against the exact lines retrieved — click one in the
+                product and you land on the code itself.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Impact */}
+        <section className="pb-32 sm:pb-40">
+          <p className="landing-reveal text-xs font-semibold uppercase tracking-[0.3em] text-blue-300">Impact analysis</p>
+          <h2 className="landing-reveal mt-6 max-w-3xl text-4xl font-semibold tracking-tight text-white sm:text-6xl">
+            Know what breaks before you change it.
+          </h2>
+          <div className="landing-reveal mt-14 overflow-hidden rounded-[28px] border border-white/10">
+            {IMPACT.map((r) => (
+              <div key={r.file} className="grid gap-2 border-b border-white/[0.07] bg-white/[0.02] p-6 last:border-0 sm:grid-cols-3 sm:items-center sm:p-8">
+                <p className="font-mono text-sm text-blue-200">{r.file}</p>
+                <p className="text-sm text-neutral-300">{r.hits}</p>
+                <p className="text-xs font-semibold uppercase tracking-widest text-amber-300 sm:text-right">{r.level} impact</p>
+              </div>
+            ))}
+          </div>
+          <p className="landing-reveal mt-5 text-sm text-neutral-500">Example rows from the RepoLens codebase itself.</p>
+        </section>
+
+        {/* Trust */}
+        <section id="trust" className="scroll-mt-28 pb-32 sm:pb-40">
+          <div className="grid gap-5 sm:grid-cols-3">
+            {[
+              ["Static analysis only", "Your code is read, never executed by the analysis engine."],
+              ["Evidence, labelled", "Verified connections are solid, inferred ones dashed — uncertainty is shown, not hidden."],
+              ["Your projects stay yours", "GitHub login, owner-scoped projects, no password ever asked."],
+            ].map(([t, b]) => (
+              <article key={t} className="rl-panel landing-reveal rounded-[24px] p-8">
+                <h3 className="text-xl font-semibold text-white">{t}</h3>
+                <p className="mt-3 leading-relaxed text-neutral-400">{b}</p>
               </article>
             ))}
           </div>
         </section>
       </main>
 
-      {/* Dark section */}
-      <section className="bg-[#05070f] text-white">
-        <div className="mx-auto max-w-[1400px] px-5 py-32 sm:px-10 sm:py-44">
-          <p className="landing-reveal text-xs font-semibold uppercase tracking-[0.3em] text-blue-400">
-            Ask RepoLens
-          </p>
-          <h2 className="landing-reveal mt-8 max-w-4xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
-            “Where does login actually happen?”
-          </h2>
-          <div className="landing-reveal mt-12 max-w-2xl rounded-[24px] border border-white/10 bg-white/5 p-8 backdrop-blur">
-            <p className="leading-relaxed text-neutral-300">
-              GitHub sign-in is handled in the auth route, which creates a session and links every project to its
-              owner. Project pages check ownership before anything is shown.
-            </p>
-            <p className="mt-5 font-mono text-sm text-blue-300">
-              src/auth.ts:12–48 · src/app/login/page.tsx:8–21
-            </p>
-            <p className="mt-3 text-xs uppercase tracking-widest text-emerald-400">Evidence checked</p>
-          </div>
-          <p className="landing-reveal mt-10 max-w-xl leading-relaxed text-neutral-400">
-            If the evidence is not in the code, RepoLens says so instead of inventing an answer.
-          </p>
-        </div>
-      </section>
-
-      {/* Closing CTA + footer */}
+      {/* Final CTA + footer */}
       <footer className="mx-auto max-w-[1400px] overflow-hidden px-5 sm:px-10">
-        <section className="py-32 text-center sm:py-40">
-          <h2 className="landing-reveal text-5xl font-semibold leading-[1.02] tracking-tight sm:text-7xl lg:text-8xl">
-            Ready to read
+        <section className="py-28 text-center sm:py-36">
+          <h2 className="landing-reveal text-5xl font-semibold leading-[1.02] tracking-tight text-white sm:text-7xl lg:text-8xl">
+            Your next codebase.
             <br />
-            your next repo?
+            <span className="text-neutral-400">Already has a map waiting.</span>
           </h2>
-          <span className="landing-reveal mt-12 inline-block">
-            <MagneticLink
-              href={ctaHref}
-              className="inline-block rounded-full bg-[#111318] px-10 py-5 text-base font-semibold text-white hover:bg-blue-700"
-            >
-              {ctaLabel} •
+          <div className="landing-reveal mt-12 flex flex-wrap items-center justify-center gap-4">
+            <MagneticLink href={ctaHref} className="inline-block rounded-full bg-blue-600 px-10 py-5 text-base font-semibold text-white hover:bg-blue-500">
+              {ctaLabel} →
             </MagneticLink>
-          </span>
-          <p className="landing-reveal mt-6 text-sm text-neutral-500">
-            Free to use. Your projects stay yours — login is through GitHub.
-          </p>
+            <MagneticLink href="/dashboard" className="inline-block rounded-full border border-white/25 px-10 py-5 text-base font-semibold text-white hover:border-white/60">
+              Open dashboard
+            </MagneticLink>
+          </div>
+          <p className="landing-reveal mt-6 text-sm text-neutral-500">Free to use. Login is through GitHub.</p>
         </section>
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-neutral-300/70 py-8 text-xs uppercase tracking-widest text-neutral-500">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 py-8 text-xs uppercase tracking-widest text-neutral-500">
           <span>© 2026 RepoLens</span>
-          <a
-            href="https://github.com/vaibhavbuilds-dev/repolens"
-            target="_blank"
-            rel="noreferrer"
-            className="transition hover:text-[#111318]"
-          >
+          <a href="https://github.com/vaibhavbuilds-dev/repolens" target="_blank" rel="noreferrer" className="transition hover:text-white">
             Open source on GitHub
           </a>
-          <Plus />
         </div>
-        {/*
-          Giant wordmark: sized with clamp() so the full word always fits
-          the footer's inner width — vw-driven on small screens, capped on
-          wide screens where the 1400px container stops growing (a bare
-          19vw overflowed that cap and clipped the final "NS"). The only
-          intentional crop is at the bottom, via the negative margin
-          inside the footer's overflow-hidden frame.
-        */}
-        <p
-          aria-hidden="true"
-          className="-mb-[0.18em] w-full max-w-full select-none whitespace-nowrap text-center text-[clamp(2.75rem,15.5vw,15rem)] font-bold leading-[0.85] tracking-tighter text-[#111318]"
-        >
+        <p aria-hidden="true" className="-mb-[0.18em] w-full max-w-full select-none whitespace-nowrap text-center text-[clamp(2.75rem,15.5vw,15rem)] font-bold leading-[0.85] tracking-tighter text-white/[0.13]">
           REPOLENS
         </p>
       </footer>
