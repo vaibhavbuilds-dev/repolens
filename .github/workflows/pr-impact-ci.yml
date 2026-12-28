@@ -1,0 +1,46 @@
+name: PR Impact Intelligence CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feature/pr-impact-intelligence]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: repolens
+          POSTGRES_PASSWORD: repolens
+          POSTGRES_DB: repolens_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U repolens -d repolens_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://repolens:repolens@localhost:5432/repolens_test
+      DIRECT_URL: postgresql://repolens:repolens@localhost:5432/repolens_test
+      TEST_DATABASE_URL: postgresql://repolens:repolens@localhost:5432/repolens_test
+      TEST_DIRECT_URL: postgresql://repolens:repolens@localhost:5432/repolens_test
+      AUTH_SECRET: ci-test-secret
+      AUTH_GITHUB_ID: ci-test-id
+      AUTH_GITHUB_SECRET: ci-test-secret
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma validate
+      - run: npx prisma generate
+      - run: npx prisma db push --accept-data-loss
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

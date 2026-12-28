@@ -9,6 +9,7 @@ import {
   FolderTree,
   GitBranch,
   GitCompareArrows,
+  GitPullRequest,
   LayoutDashboard,
   Loader2,
   Menu,
@@ -346,6 +347,16 @@ export function DashboardShell({
           );
         })}
       </nav>
+
+      <div className="border-t border-[var(--border-default)] px-3 py-2">
+        <Link
+          href={`/projects/${projectId}/pull-requests`}
+          className="flex w-full items-center gap-2.5 rounded-full px-4 py-2.5 text-left text-[13px] font-semibold text-blue-600 transition-colors hover:bg-blue-600/10 dark:text-blue-400"
+        >
+          <GitPullRequest className="h-4 w-4 shrink-0" />
+          <span>PR Impact Intelligence</span>
+        </Link>
+      </div>
 
       {/* Footer Actions */}
       <div className="space-y-1.5 border-t border-[var(--border-default)] p-3">
