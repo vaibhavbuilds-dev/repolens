@@ -25,7 +25,7 @@ export function PullRequestImpactView({ projectId }: { projectId: string }) {
 
   async function analyze(event: React.FormEvent) {
     event.preventDefault();
-    if (loading || !/^\\d+$/.test(number) || Number(number) <= 0) return;
+    if (loading || !/^\d+$/.test(number) || Number(number) <= 0) return;
     setLoading(true);
     setError("");
     setResult(null);
@@ -51,7 +51,7 @@ export function PullRequestImpactView({ projectId }: { projectId: string }) {
 
       <form onSubmit={analyze} className="flex flex-col gap-3 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:flex-row sm:items-end">
         <label className="flex-1 text-sm font-medium">GitHub pull request number<input value={number} onChange={(event) => setNumber(event.target.value)} inputMode="numeric" placeholder="e.g. 42" className="mt-2 block w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm outline-none focus:border-blue-500" /></label>
-        <button disabled={loading || !/^\\d+$/.test(number) || Number(number) <= 0} className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50">{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitPullRequest className="h-4 w-4" />}{loading ? "Analyzing revisions…" : "Analyze pull request"}</button>
+        <button disabled={loading || !/^\d+$/.test(number) || Number(number) <= 0} className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50">{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitPullRequest className="h-4 w-4" />}{loading ? "Analyzing revisions…" : "Analyze pull request"}</button>
       </form>
       {error && <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-600">{error}</div>}
 
