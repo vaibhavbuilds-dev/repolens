@@ -172,8 +172,9 @@ export async function POST(
 
     await prisma.$transaction(async (tx) => {
       await tx.pullRequestChangedFile.deleteMany({ where: { revisionId: revision.id } });
-      await tx.pullRequestFindingDeletePlaceholder?.();
-    }).catch(() => undefined);
+      await tx.pullRequestImpactFinding.deleteMany({ where: { revisionId: revision.id } });
+      await tx.pullRequestImpactAnalysis.deleteMany({ where: { revisionId: revision.id } });
+    });
 
     await prisma.$transaction(async (tx) => {
       await tx.pullRequestChangedFile.createMany({
