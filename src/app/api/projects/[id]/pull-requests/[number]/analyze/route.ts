@@ -62,13 +62,13 @@ async function githubJson<T>(url: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-async function githubFile(owner: string, repo: string, path: string, sha: string): Promise<string | null> {
+async function githubFile(owner: string, repo: string, path: string, sha: string): Promise<{ content: string | null; note: string | null }> {
   const encodedPath = path.split("/").map(encodeURIComponent).join("/");
   const response = await fetch(
     `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}?ref=${encodeURIComponent(sha)}`,
     { headers: githubHeaders(), signal: AbortSignal.timeout(12_000), cache: "no-store" }
   );
-  if (response.status === 404) return null;
+  if (response.status === 404) return { content: null, note: "not found at that commit" };
   if (response.status === 403 || response.status === 429) {
     throw Object.assign(new Error("GitHub API rate limit or permission restriction while reading a file. Configure GITHUB_TOKEN and retry."), { statusCode: 429 });
   }
@@ -76,8 +76,9 @@ async function githubFile(owner: string, repo: string, path: string, sha: string
     throw Object.assign(new Error(`GitHub returned HTTP ${response.status} while reading file content.`), { statusCode: 502 });
   }
   const payload = await response.json() as { content?: string; encoding?: string; size?: number };
-  if (payload.encoding !== "base64" || !payload.content || (payload.size ?? 0) > 100_000) return null;
-  return Buffer.from(payload.content.replace(/\n/g, ""), "base64").toString("utf8");
+  if ((payload.size ?? 0) > 100_000) return { content: null, note: `file is ${Math.round((payload.size ?? 0) / 1024)} KB, over the 100 KB snapshot limit` };
+  if (payload.encoding !== "base64" || !payload.content) return { content: null, note: "GitHub did not return readable text for it" };
+  return { content: Buffer.from(payload.content.replace(/\n/g, ""), "base64").toString("utf8"), note: null };
 }
 
 function safeStatus(status: string): PRFileStatus {
@@ -170,10 +171,11 @@ export async function POST(
       const status = safeStatus(file.status);
       const basePath = file.previous_filename ?? file.filename;
       const shouldFetchSnapshots = snapshotPaths.has(file.filename);
-      const [baseContent, headContent] = shouldFetchSnapshots ? await Promise.all([
-        status === "added" ? Promise.resolve(null) : githubFile(project.owner!, project.repoName!, basePath, mergeBaseSha),
-        status === "removed" ? Promise.resolve(null) : githubFile(project.owner!, project.repoName!, file.filename, pr.head.sha),
-      ]) : [null, null];
+      const empty = { content: null, note: null };
+      const [baseSnap, headSnap] = shouldFetchSnapshots ? await Promise.all([
+        status === "added" ? Promise.resolve(empty) : githubFile(project.owner!, project.repoName!, basePath, mergeBaseSha),
+        status === "removed" ? Promise.resolve(empty) : githubFile(project.owner!, project.repoName!, file.filename, pr.head.sha),
+      ]) : [{ content: null, note: "beyond the first 40 TypeScript/JavaScript files checked" }, { content: null, note: "beyond the first 40 TypeScript/JavaScript files checked" }];
       return {
         path: file.filename,
         previousPath: file.previous_filename ?? null,
@@ -181,21 +183,23 @@ export async function POST(
         additions: file.additions ?? 0,
         deletions: file.deletions ?? 0,
         patch: file.patch ?? null,
-        baseContent,
-        headContent,
+        baseContent: baseSnap.content,
+        headContent: headSnap.content,
+        baseSnapshotNote: baseSnap.note,
+        headSnapshotNote: headSnap.note,
       };
     });
 
     const analysis = analyzePullRequestImpact(fileInputs, dependencies);
     if (changed.some((file) => !file.patch)) {
-      analysis.limitations.push("GitHub omitted one or more file patches (for example, binary or very large files); those changes are represented by file metadata and available snapshots only.");
+      analysis.limitations.push("GitHub did not include a line-by-line patch for one or more files (usually binary or very large files); those were checked from file details and snapshots only.");
     }
     if (astCandidates.length > 40) {
-      analysis.limitations.push("AST snapshots were limited to the first 40 changed TypeScript/JavaScript files to bound GitHub API usage and memory.");
+      analysis.limitations.push("Only the first 40 changed TypeScript/JavaScript files were read in full, to keep the analysis fast.");
     }
 
     if (mergeBaseSha === pr.base.sha) {
-      analysis.limitations.push("Merge-base could not be confirmed separately; base snapshots use the base branch tip.");
+      analysis.limitations.push("The exact branching point could not be confirmed, so the earlier version was read from the base branch tip.");
     }
     const revisionKey = stableRevisionKey(mergeBaseSha, pr.head.sha);
     const record = await prisma.pullRequestRecord.upsert({
@@ -209,40 +213,16 @@ export async function POST(
       },
     });
 
+    // Always use the fresh analysis computed above. Returning a stored revision
+    // here previously froze old results (and old warnings) forever, even after
+    // the analysis code was fixed. Review status of findings is preserved below.
     const existingRevision = await prisma.pullRequestRevision.findUnique({
       where: { pullRequestId_revisionKey: { pullRequestId: record.id, revisionKey } },
-      include: { analysis: true, files: true, findings: { orderBy: [{ riskScore: "desc" }, { createdAt: "asc" }] } },
+      include: { findings: true },
     });
-    if (existingRevision?.status === "completed" && existingRevision.analysis) {
-      let graph: { limitations?: string[]; graph?: unknown; executionPaths?: unknown; riskFactors?: unknown; explanation?: string } = {};
-      try { graph = JSON.parse(existingRevision.analysis.graphJson); } catch { graph = {}; }
-      return NextResponse.json({
-        pullRequest: { number: pr.number, title: pr.title, state: pr.state, draft: Boolean(pr.draft), author: pr.user?.login ?? null, htmlUrl: pr.html_url ?? null, createdAt: pr.created_at ?? null, updatedAt: pr.updated_at ?? null, base: pr.base, head: pr.head },
-        revision: { id: existingRevision.id, baseSha: existingRevision.baseSha, mergeBaseSha: existingRevision.mergeBaseSha, headSha: existingRevision.headSha, revisionKey },
-        analysis: {
-          summary: JSON.parse(existingRevision.analysis.summaryJson),
-          fileChanges: existingRevision.files.map((file) => ({
-            path: file.path, previousPath: file.previousPath, status: file.status,
-            additions: file.additions, deletions: file.deletions,
-            patch: file.patch, symbolChanges: JSON.parse(file.symbolChangesJson),
-          })),
-          paths: JSON.parse(existingRevision.analysis.pathsJson),
-          tests: JSON.parse(existingRevision.analysis.testsJson),
-          findings: existingRevision.findings.map((finding) => ({
-            id: finding.id, findingKey: finding.findingKey, severity: finding.severity,
-            riskScore: finding.riskScore, confidence: finding.confidence, status: finding.status,
-            title: finding.title, summary: finding.summary, filePath: finding.filePath,
-            symbolName: finding.symbolName, startLine: finding.startLine, endLine: finding.endLine,
-            evidence: JSON.parse(finding.evidenceJson),
-          })),
-          graph: graph.graph ?? { nodes: [], edges: [] },
-          executionPaths: graph.executionPaths ?? [],
-          riskFactors: graph.riskFactors ?? [],
-          explanation: graph.explanation ?? "Stored analysis predates the deterministic explanation; re-analyse to refresh.",
-          limitations: graph.limitations ?? [],
-        },
-      });
-    }
+    const preservedStatus = new Map(
+      (existingRevision?.findings ?? []).map((finding) => [finding.findingKey, finding.status])
+    );
 
     const revision = await prisma.pullRequestRevision.upsert({
       where: { pullRequestId_revisionKey: { pullRequestId: record.id, revisionKey } },
@@ -277,7 +257,7 @@ export async function POST(
         data: analysis.findings.map((finding) => ({
           revisionId: revision.id, findingKey: finding.findingKey,
           severity: finding.severity, riskScore: finding.riskScore,
-          confidence: finding.confidence, title: finding.title,
+          confidence: finding.confidence, status: preservedStatus.get(finding.findingKey) ?? "open", title: finding.title,
           summary: finding.summary, filePath: finding.filePath,
           symbolName: finding.symbolName, startLine: finding.startLine,
           endLine: finding.endLine, evidenceJson: JSON.stringify(finding.evidence),

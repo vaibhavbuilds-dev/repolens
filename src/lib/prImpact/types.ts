@@ -20,6 +20,9 @@ export interface PRFileInput {
   deletions: number;
   baseContent?: string | null;
   headContent?: string | null;
+  /** Plain-language reason a snapshot could not be read, when known. */
+  baseSnapshotNote?: string | null;
+  headSnapshotNote?: string | null;
   patch?: string | null;
 }
 

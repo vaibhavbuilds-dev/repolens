@@ -377,13 +377,16 @@ export function analyzePullRequestImpact(
     });
 
   const limitations: string[] = [];
-  if (files.some((file) => !isSupportedAstPath(file.path))) limitations.push("Non-TypeScript/JavaScript files are counted as file changes but do not receive TypeScript AST symbol diffs.");
-  if (files.some((file) => isSupportedAstPath(file.path) && file.status !== "added" && !file.baseContent)) limitations.push("One or more base TypeScript/JavaScript snapshots are unavailable; symbol removals and modifications may be incomplete.");
-  if (files.some((file) => isSupportedAstPath(file.path) && file.status !== "removed" && !file.headContent)) limitations.push("One or more head TypeScript/JavaScript snapshots are unavailable; symbol additions and modifications may be incomplete.");
-  if (dependencies.some((edge) => edge.targetPath === null)) limitations.push("External dependency edges are not traversed as repository impact paths.");
+  const nonAst = files.filter((file) => !isSupportedAstPath(file.path)).map((file) => file.path);
+  if (nonAst.length) limitations.push(`Symbol-level diff is only available for TypeScript/JavaScript, so these changed files were checked at file level only: ${nonAst.join(", ")}.`);
+  const missingBase = files.filter((file) => isSupportedAstPath(file.path) && file.status !== "added" && !file.baseContent);
+  if (missingBase.length) limitations.push(`The earlier version could not be read for ${missingBase.map((f) => f.baseSnapshotNote ? `${f.path} (${f.baseSnapshotNote})` : f.path).join(", ")}, so removed or modified symbols in those files may be missed.`);
+  const missingHead = files.filter((file) => isSupportedAstPath(file.path) && file.status !== "removed" && !file.headContent);
+  if (missingHead.length) limitations.push(`The new version could not be read for ${missingHead.map((f) => f.headSnapshotNote ? `${f.path} (${f.headSnapshotNote})` : f.path).join(", ")}, so added or modified symbols in those files may be missed.`);
+  if (dependencies.some((edge) => edge.targetPath === null)) limitations.push("Links to outside packages are not followed, because they are not part of this repository.");
   if (paths.length >= 1000) limitations.push("Impact traversal was capped at 1,000 paths to bound analysis cost.");
-  limitations.push("Impact uses the project's currently indexed dependency graph; the PR head tree is not re-indexed, so brand-new relationships introduced by the PR may be missing.");
-  limitations.push("Dynamic imports, reflection, dependency injection and string-based references cannot be fully resolved statically.");
+  limitations.push("Impact is traced on the project map built at import time. Brand-new connections added by this PR itself may not appear yet; re-import the repository to refresh the map.");
+  limitations.push("Connections created at runtime (dynamic imports, reflection, dependency injection, string-based references) cannot be fully traced by reading code alone.");
 
   // Recompute severity counts including architecture/category findings.
   const finalSeverities = { ...EMPTY_SEVERITIES };

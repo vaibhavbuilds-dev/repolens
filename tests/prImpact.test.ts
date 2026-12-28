@@ -49,7 +49,18 @@ describe("PR impact analysis", () => {
       headContent: "def newer(): return 2",
     }], []);
     expect(result.fileChanges[0].symbolChanges).toEqual([]);
-    expect(result.limitations).toContain("Non-TypeScript/JavaScript files are counted as file changes but do not receive TypeScript AST symbol diffs.");
+    expect(result.limitations.some((item) => item.includes("src/data.py") && item.includes("file level only"))).toBe(true);
+  });
+
+  it("names the exact files and reason when a snapshot could not be read", () => {
+    const result = analyzePullRequestImpact([{
+      path: "lib/adapters/http.js", status: "modified", additions: 3, deletions: 1,
+      baseContent: null, headContent: "export function send() {}",
+      baseSnapshotNote: "not found at that commit",
+    }], []);
+    const note = result.limitations.find((item) => item.includes("lib/adapters/http.js"));
+    expect(note).toContain("not found at that commit");
+    expect(result.limitations.some((item) => item.includes("snapshots are unavailable"))).toBe(false);
   });
 });
 
