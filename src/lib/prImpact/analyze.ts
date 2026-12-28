@@ -81,7 +81,8 @@ function diffSymbols(file: PRFileInput): PRSymbolChange[] {
 }
 
 function confidence(value: string): PRConfidence {
-  return value === "verified" ? "verified" : value === "inferred" ? "inferred" : "unresolved";
+  if (value === "verified" || value === "inferred" || value === "possible" || value === "unresolved") return value;
+  return "unresolved";
 }
 
 function severity(score: number): PRSeverity {
@@ -200,8 +201,8 @@ export function analyzePullRequestImpact(
 
   const limitations: string[] = [];
   if (files.some((file) => !isSupportedAstPath(file.path))) limitations.push("Non-TypeScript/JavaScript files are counted as file changes but do not receive TypeScript AST symbol diffs.");
-  if (files.some((file) => file.status !== "added" && !file.baseContent)) limitations.push("One or more base file snapshots are unavailable; symbol removals and modifications may be incomplete.");
-  if (files.some((file) => file.status !== "removed" && !file.headContent)) limitations.push("One or more head file snapshots are unavailable; symbol additions and modifications may be incomplete.");
+  if (files.some((file) => isSupportedAstPath(file.path) && file.status !== "added" && !file.baseContent)) limitations.push("One or more base TypeScript/JavaScript snapshots are unavailable; symbol removals and modifications may be incomplete.");
+  if (files.some((file) => isSupportedAstPath(file.path) && file.status !== "removed" && !file.headContent)) limitations.push("One or more head TypeScript/JavaScript snapshots are unavailable; symbol additions and modifications may be incomplete.");
   if (dependencies.some((edge) => edge.targetPath === null)) limitations.push("External dependency edges are not traversed as repository impact paths.");
   if (paths.length >= 1000) limitations.push("Impact traversal was capped at 1,000 paths to bound analysis cost.");
 
