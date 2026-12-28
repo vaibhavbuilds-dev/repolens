@@ -18,9 +18,9 @@ describe("PR impact analysis", () => {
     }];
     const result = analyzePullRequestImpact(files, []);
     expect(result.fileChanges[0].symbolChanges.map((item) => [item.name, item.kind])).toEqual([
-      ["keep", "modified"], ["removeMe", "removed"], ["newValue", "added"],
+      ["keep", "modified"], ["removeMe", "removed"], ["oldValue", "removed"], ["newValue", "added"],
     ]);
-    expect(result.summary.changedSymbols).toBe(3);
+    expect(result.summary.changedSymbols).toBe(4);
     expect(result.findings.some((item) => item.symbolName === "removeMe" && item.severity !== "info")).toBe(true);
   });
 
