@@ -131,14 +131,10 @@ export function PullRequestImpactView({ projectId }: { projectId: string }) {
     <div className="mx-auto max-w-6xl space-y-6 p-5 sm:p-8">
       <div className="flex items-center gap-3">
         <Link href={`/projects/${projectId}`} className="rounded-lg border border-[var(--border-default)] p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]" aria-label="Back to project"><ArrowLeft className="h-4 w-4" /></Link>
-        <div className="min-w-0 flex-1">
+        <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-blue-500">RepoLens Intelligence</p>
           <h1 className="text-2xl font-semibold">PR Impact Intelligence</h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">Understand changed symbols, downstream impact, affected tests, and evidence-backed risk.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href={`/projects/${projectId}/verification`} className="rounded-lg border border-[var(--border-default)] px-3 py-2 text-xs font-semibold hover:bg-[var(--bg-hover)]">Verify change</Link>
-          <Link href={`/projects/${projectId}/engineering-memory`} className="rounded-lg border border-[var(--border-default)] px-3 py-2 text-xs font-semibold hover:bg-[var(--bg-hover)]">Engineering memory</Link>
         </div>
       </div>
 
