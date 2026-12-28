@@ -1,0 +1,227 @@
+import { NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+import { prisma } from "@/lib/db";
+import { errorToResponse } from "@/lib/apiHelpers";
+import { requireProjectAccess } from "@/lib/authz";
+import { analyzePullRequestImpact } from "@/lib/prImpact/analyze";
+import type { PRFileInput, PRFileStatus, PRDependencyInput } from "@/lib/prImpact/types";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+type GitHubPullRequest = {
+  number: number;
+  title: string;
+  state: string;
+  base: { ref: string; sha: string };
+  head: { ref: string; sha: string };
+  draft?: boolean;
+};
+
+type GitHubCompareFile = {
+  filename: string;
+  previous_filename?: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  patch?: string;
+};
+
+function githubHeaders(): HeadersInit {
+  const token = process.env.GITHUB_TOKEN?.trim();
+  return {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "RepoLens-PR-Impact",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+async function githubJson<T>(url: string): Promise<T> {
+  const response = await fetch(url, {
+    headers: githubHeaders(),
+    signal: AbortSignal.timeout(15_000),
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const status = response.status === 404 ? 404 : response.status === 403 || response.status === 429 ? 429 : 502;
+    throw Object.assign(new Error(
+      response.status === 404
+        ? "The pull request or one of its commits could not be found. Check that the repository is public and the PR number is correct."
+        : response.status === 403 || response.status === 429
+          ? "GitHub API rate limit or permission restriction. Configure GITHUB_TOKEN and retry."
+          : `GitHub returned HTTP ${response.status} while reading pull request data.`
+    ), { statusCode: status });
+  }
+  return response.json() as Promise<T>;
+}
+
+async function githubFile(owner: string, repo: string, path: string, sha: string): Promise<string | null> {
+  const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+  const response = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}?ref=${encodeURIComponent(sha)}`,
+    { headers: githubHeaders(), signal: AbortSignal.timeout(12_000), cache: "no-store" }
+  );
+  if (response.status === 404) return null;
+  if (!response.ok) return null;
+  const payload = await response.json() as { content?: string; encoding?: string; size?: number };
+  if (payload.encoding !== "base64" || !payload.content || (payload.size ?? 0) > 250_000) return null;
+  return Buffer.from(payload.content.replace(/\n/g, ""), "base64").toString("utf8");
+}
+
+function safeStatus(status: string): PRFileStatus {
+  if (status === "added" || status === "removed" || status === "renamed") return status;
+  return "modified";
+}
+
+function stableRevisionKey(baseSha: string, headSha: string): string {
+  return createHash("sha256").update(`${baseSha}...${headSha}`).digest("hex");
+}
+
+export async function POST(
+  _req: Request,
+  context: { params: Promise<{ id: string; number: string }> }
+) {
+  try {
+    const { id, number: rawNumber } = await context.params;
+    const access = await requireProjectAccess(id);
+    if (!access.ok) return access.response;
+
+    const number = Number(rawNumber);
+    if (!Number.isSafeInteger(number) || number <= 0) {
+      return NextResponse.json({ error: { code: "INVALID_PR_NUMBER", message: "A valid positive pull request number is required." } }, { status: 400 });
+    }
+
+    const project = await prisma.project.findUnique({
+      where: { id },
+      select: { owner: true, repoName: true, repoUrl: true, name: true },
+    });
+    if (!project?.owner || !project.repoName) {
+      return NextResponse.json({ error: { code: "GITHUB_REPOSITORY_REQUIRED", message: "This project is not linked to a GitHub repository." } }, { status: 400 });
+    }
+
+    const apiBase = `https://api.github.com/repos/${encodeURIComponent(project.owner)}/${encodeURIComponent(project.repoName)}`;
+    const pr = await githubJson<GitHubPullRequest>(`${apiBase}/pulls/${number}`);
+    const compare = await githubJson<{ files?: GitHubCompareFile[] }>(
+      `${apiBase}/compare/${encodeURIComponent(pr.base.sha)}...${encodeURIComponent(pr.head.sha)}`
+    );
+    const changed = (compare.files ?? []).slice(0, 300);
+    if ((compare.files ?? []).length > 300) {
+      return NextResponse.json({ error: { code: "PR_TOO_LARGE", message: "This PR changes more than 300 files. Split it into smaller pull requests for a complete review." } }, { status: 413 });
+    }
+
+    const indexedDependencies = await prisma.dependency.findMany({
+      where: { projectId: id },
+      select: { sourcePath: true, targetPath: true, kind: true, evidence: true, line: true, confidence: true, symbolNamesJson: true },
+    });
+    const dependencies: PRDependencyInput[] = indexedDependencies.map((edge) => ({
+      sourcePath: edge.sourcePath,
+      targetPath: edge.targetPath,
+      kind: edge.kind,
+      evidence: edge.evidence,
+      line: edge.line,
+      confidence: edge.confidence,
+      symbolNames: (() => { try { return JSON.parse(edge.symbolNamesJson) as string[]; } catch { return []; } })(),
+    }));
+
+    const fileInputs: PRFileInput[] = await Promise.all(changed.map(async (file) => {
+      const status = safeStatus(file.status);
+      const basePath = file.previous_filename ?? file.filename;
+      const [baseContent, headContent] = await Promise.all([
+        status === "added" ? Promise.resolve(null) : githubFile(project.owner!, project.repoName!, basePath, pr.base.sha),
+        status === "removed" ? Promise.resolve(null) : githubFile(project.owner!, project.repoName!, file.filename, pr.head.sha),
+      ]);
+      return {
+        path: file.filename,
+        previousPath: file.previous_filename ?? null,
+        status,
+        additions: file.additions ?? 0,
+        deletions: file.deletions ?? 0,
+        patch: file.patch ?? null,
+        baseContent,
+        headContent,
+      };
+    }));
+
+    const analysis = analyzePullRequestImpact(fileInputs, dependencies);
+    if (changed.some((file) => !file.patch)) {
+      analysis.limitations.push("GitHub omitted one or more file patches (for example, binary or very large files); those changes are represented by file metadata and available snapshots only.");
+    }
+
+    const revisionKey = stableRevisionKey(pr.base.sha, pr.head.sha);
+    const record = await prisma.pullRequestRecord.upsert({
+      where: { projectId_number: { projectId: id, number } },
+      create: {
+        projectId: id, number, title: pr.title, state: pr.state,
+        baseRef: pr.base.ref, headRef: pr.head.ref,
+      },
+      update: {
+        title: pr.title, state: pr.state, baseRef: pr.base.ref, headRef: pr.head.ref,
+      },
+    });
+
+    const revision = await prisma.pullRequestRevision.upsert({
+      where: { pullRequestId_revisionKey: { pullRequestId: record.id, revisionKey } },
+      create: {
+        pullRequestId: record.id, revisionKey,
+        baseSha: pr.base.sha, headSha: pr.head.sha, status: "completed",
+        completedAt: new Date(),
+      },
+      update: { status: "completed", completedAt: new Date() },
+    });
+
+    await prisma.$transaction(async (tx) => {
+      await tx.pullRequestChangedFile.deleteMany({ where: { revisionId: revision.id } });
+      await tx.pullRequestFindingDeletePlaceholder?.();
+    }).catch(() => undefined);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.pullRequestChangedFile.createMany({
+        data: analysis.fileChanges.map((file) => ({
+          revisionId: revision.id, path: file.path, previousPath: file.previousPath ?? null,
+          status: file.status, additions: file.additions, deletions: file.deletions,
+          patch: file.patch ?? null, baseContent: file.baseContent ?? null,
+          headContent: file.headContent ?? null, symbolChangesJson: JSON.stringify(file.symbolChanges),
+        })),
+      });
+      await tx.pullRequestImpactFinding.deleteMany({ where: { revisionId: revision.id } });
+      await tx.pullRequestImpactFinding.createMany({
+        data: analysis.findings.map((finding) => ({
+          revisionId: revision.id, findingKey: finding.findingKey,
+          severity: finding.severity, riskScore: finding.riskScore,
+          confidence: finding.confidence, title: finding.title,
+          summary: finding.summary, filePath: finding.filePath,
+          symbolName: finding.symbolName, startLine: finding.startLine,
+          endLine: finding.endLine, evidenceJson: JSON.stringify(finding.evidence),
+        })),
+      });
+      await tx.pullRequestImpactAnalysis.upsert({
+        where: { revisionId: revision.id },
+        create: {
+          revisionId: revision.id, summaryJson: JSON.stringify(analysis.summary),
+          graphJson: JSON.stringify({ paths: analysis.paths }), pathsJson: JSON.stringify(analysis.paths),
+          testsJson: JSON.stringify(analysis.tests), completedAt: new Date(),
+        },
+        update: {
+          summaryJson: JSON.stringify(analysis.summary),
+          graphJson: JSON.stringify({ paths: analysis.paths }),
+          pathsJson: JSON.stringify(analysis.paths), testsJson: JSON.stringify(analysis.tests),
+          completedAt: new Date(),
+        },
+      });
+    });
+
+    return NextResponse.json({
+      pullRequest: { number: pr.number, title: pr.title, state: pr.state, draft: Boolean(pr.draft), base: pr.base, head: pr.head },
+      revision: { id: revision.id, baseSha: revision.baseSha, headSha: revision.headSha, revisionKey },
+      analysis,
+    });
+  } catch (err) {
+    const statusCode = typeof err === "object" && err !== null && "statusCode" in err
+      ? Number((err as { statusCode: number }).statusCode) : 500;
+    if (statusCode >= 400 && statusCode < 600) {
+      return NextResponse.json({ error: { code: statusCode === 404 ? "GITHUB_PR_NOT_FOUND" : statusCode === 429 ? "GITHUB_RATE_LIMIT" : "GITHUB_REQUEST_FAILED", message: err instanceof Error ? err.message : "GitHub request failed." } }, { status: statusCode });
+    }
+    return errorToResponse(err);
+  }
+}
