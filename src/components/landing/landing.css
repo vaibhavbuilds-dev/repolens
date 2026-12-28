@@ -1,0 +1,43 @@
+/* Immersive dark-first landing. Continuous graphite environment; light
+   sections are warm off-white interludes, not separate pages. Reveal
+   motion is gentle and never leaves text unreadable (no heavy blur/fade). */
+.rl-immersive {
+  background:
+    radial-gradient(1100px 520px at 78% -6%, rgba(37, 69, 232, 0.22), transparent 62%),
+    radial-gradient(900px 480px at 8% 30%, rgba(14, 116, 233, 0.10), transparent 60%),
+    linear-gradient(180deg, #070a14 0%, #05070f 34%, #070a14 68%, #05070f 100%);
+  color: #f4f6fb;
+}
+.rl-immersive .landing-reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  filter: none;
+  transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1), transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rl-immersive .landing-reveal-visible { opacity: 1; transform: none; }
+.rl-nav {
+  background: linear-gradient(180deg, rgba(7, 10, 20, 0.88), rgba(7, 10, 20, 0.55) 72%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.rl-stage-frame {
+  background: radial-gradient(900px 460px at 50% 38%, rgba(37, 69, 232, 0.16), transparent 65%), #05070f;
+  border: 1px solid rgba(147, 197, 253, 0.14);
+  box-shadow: 0 50px 120px -50px rgba(37, 69, 232, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.rl-panel {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.rl-flow-line {
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.15), #38bdf8, rgba(52, 211, 153, 0.7));
+  background-size: 200% 100%;
+  animation: rl-flow 3.2s linear infinite;
+}
+@keyframes rl-flow { to { background-position: -200% 0; } }
+.rl-pulse-dot { animation: rl-pulse 2.2s ease-in-out infinite; }
+@keyframes rl-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .rl-immersive .landing-reveal { opacity: 1; transform: none; transition: none; }
+  .rl-flow-line, .rl-pulse-dot { animation: none; }
+}
