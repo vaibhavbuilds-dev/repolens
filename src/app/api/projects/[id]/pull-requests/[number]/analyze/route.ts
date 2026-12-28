@@ -13,10 +13,16 @@ type GitHubPullRequest = {
   number: number;
   title: string;
   state: string;
+  html_url?: string;
+  user?: { login?: string } | null;
+  created_at?: string;
+  updated_at?: string;
   base: { ref: string; sha: string };
   head: { ref: string; sha: string };
   draft?: boolean;
 };
+
+type GitHubCompare = { merge_base_commit?: { sha?: string } };
 
 type GitHubCompareFile = {
   filename: string;
@@ -121,6 +127,17 @@ export async function POST(
 
     const apiBase = `https://api.github.com/repos/${encodeURIComponent(project.owner)}/${encodeURIComponent(project.repoName)}`;
     const pr = await githubJson<GitHubPullRequest>(`${apiBase}/pulls/${number}`);
+    // Correct comparison point: snapshots must come from the merge-base, not the
+    // current base tip, otherwise unrelated base-branch changes pollute the diff.
+    let mergeBaseSha = pr.base.sha;
+    try {
+      const compare = await githubJson<GitHubCompare>(
+        `${apiBase}/compare/${encodeURIComponent(pr.base.sha)}...${encodeURIComponent(pr.head.sha)}`
+      );
+      if (compare.merge_base_commit?.sha) mergeBaseSha = compare.merge_base_commit.sha;
+    } catch {
+      // Fall back to base tip; the limitation is disclosed in the report below.
+    }
     const changed: GitHubCompareFile[] = [];
     for (let page = 1; page <= 4; page++) {
       const batch = await githubJson<GitHubCompareFile[]>(
@@ -154,7 +171,7 @@ export async function POST(
       const basePath = file.previous_filename ?? file.filename;
       const shouldFetchSnapshots = snapshotPaths.has(file.filename);
       const [baseContent, headContent] = shouldFetchSnapshots ? await Promise.all([
-        status === "added" ? Promise.resolve(null) : githubFile(project.owner!, project.repoName!, basePath, pr.base.sha),
+        status === "added" ? Promise.resolve(null) : githubFile(project.owner!, project.repoName!, basePath, mergeBaseSha),
         status === "removed" ? Promise.resolve(null) : githubFile(project.owner!, project.repoName!, file.filename, pr.head.sha),
       ]) : [null, null];
       return {
@@ -177,7 +194,10 @@ export async function POST(
       analysis.limitations.push("AST snapshots were limited to the first 40 changed TypeScript/JavaScript files to bound GitHub API usage and memory.");
     }
 
-    const revisionKey = stableRevisionKey(pr.base.sha, pr.head.sha);
+    if (mergeBaseSha === pr.base.sha) {
+      analysis.limitations.push("Merge-base could not be confirmed separately; base snapshots use the base branch tip.");
+    }
+    const revisionKey = stableRevisionKey(mergeBaseSha, pr.head.sha);
     const record = await prisma.pullRequestRecord.upsert({
       where: { projectId_number: { projectId: id, number } },
       create: {
@@ -194,11 +214,11 @@ export async function POST(
       include: { analysis: true, files: true, findings: { orderBy: [{ riskScore: "desc" }, { createdAt: "asc" }] } },
     });
     if (existingRevision?.status === "completed" && existingRevision.analysis) {
-      let graph: { limitations?: string[] } = {};
-      try { graph = JSON.parse(existingRevision.analysis.graphJson) as { limitations?: string[] }; } catch { graph = {}; }
+      let graph: { limitations?: string[]; graph?: unknown; executionPaths?: unknown; riskFactors?: unknown; explanation?: string } = {};
+      try { graph = JSON.parse(existingRevision.analysis.graphJson); } catch { graph = {}; }
       return NextResponse.json({
-        pullRequest: { number: pr.number, title: pr.title, state: pr.state, draft: Boolean(pr.draft), base: pr.base, head: pr.head },
-        revision: { id: existingRevision.id, baseSha: existingRevision.baseSha, headSha: existingRevision.headSha, revisionKey },
+        pullRequest: { number: pr.number, title: pr.title, state: pr.state, draft: Boolean(pr.draft), author: pr.user?.login ?? null, htmlUrl: pr.html_url ?? null, createdAt: pr.created_at ?? null, updatedAt: pr.updated_at ?? null, base: pr.base, head: pr.head },
+        revision: { id: existingRevision.id, baseSha: existingRevision.baseSha, mergeBaseSha: existingRevision.mergeBaseSha, headSha: existingRevision.headSha, revisionKey },
         analysis: {
           summary: JSON.parse(existingRevision.analysis.summaryJson),
           fileChanges: existingRevision.files.map((file) => ({
@@ -215,6 +235,10 @@ export async function POST(
             symbolName: finding.symbolName, startLine: finding.startLine, endLine: finding.endLine,
             evidence: JSON.parse(finding.evidenceJson),
           })),
+          graph: graph.graph ?? { nodes: [], edges: [] },
+          executionPaths: graph.executionPaths ?? [],
+          riskFactors: graph.riskFactors ?? [],
+          explanation: graph.explanation ?? "Stored analysis predates the deterministic explanation; re-analyse to refresh.",
           limitations: graph.limitations ?? [],
         },
       });
@@ -224,10 +248,10 @@ export async function POST(
       where: { pullRequestId_revisionKey: { pullRequestId: record.id, revisionKey } },
       create: {
         pullRequestId: record.id, revisionKey,
-        baseSha: pr.base.sha, headSha: pr.head.sha, status: "completed",
+        baseSha: pr.base.sha, mergeBaseSha, headSha: pr.head.sha, status: "completed",
         completedAt: new Date(),
       },
-      update: { status: "completed", completedAt: new Date() },
+      update: { status: "completed", mergeBaseSha, completedAt: new Date() },
     });
 
     await prisma.$transaction(async (tx) => {
@@ -263,22 +287,37 @@ export async function POST(
         where: { revisionId: revision.id },
         create: {
           revisionId: revision.id, summaryJson: JSON.stringify(analysis.summary),
-          graphJson: JSON.stringify({ paths: analysis.paths, limitations: analysis.limitations }), pathsJson: JSON.stringify(analysis.paths),
+          graphJson: JSON.stringify({ paths: analysis.paths, graph: analysis.graph, executionPaths: analysis.executionPaths, riskFactors: analysis.riskFactors, explanation: analysis.explanation, limitations: analysis.limitations }), pathsJson: JSON.stringify(analysis.paths),
           testsJson: JSON.stringify(analysis.tests), completedAt: new Date(),
         },
         update: {
           summaryJson: JSON.stringify(analysis.summary),
-          graphJson: JSON.stringify({ paths: analysis.paths, limitations: analysis.limitations }),
+          graphJson: JSON.stringify({ paths: analysis.paths, graph: analysis.graph, executionPaths: analysis.executionPaths, riskFactors: analysis.riskFactors, explanation: analysis.explanation, limitations: analysis.limitations }),
           pathsJson: JSON.stringify(analysis.paths), testsJson: JSON.stringify(analysis.tests),
           completedAt: new Date(),
         },
       });
     });
 
+    const persistedFindings = await prisma.pullRequestImpactFinding.findMany({
+      where: { revisionId: revision.id },
+      orderBy: [{ riskScore: "desc" }, { createdAt: "asc" }],
+    });
     return NextResponse.json({
-      pullRequest: { number: pr.number, title: pr.title, state: pr.state, draft: Boolean(pr.draft), base: pr.base, head: pr.head },
-      revision: { id: revision.id, baseSha: revision.baseSha, headSha: revision.headSha, revisionKey },
-      analysis,
+      pullRequest: { number: pr.number, title: pr.title, state: pr.state, draft: Boolean(pr.draft), author: pr.user?.login ?? null, htmlUrl: pr.html_url ?? null, createdAt: pr.created_at ?? null, updatedAt: pr.updated_at ?? null, base: pr.base, head: pr.head },
+      revision: { id: revision.id, baseSha: revision.baseSha, mergeBaseSha, headSha: revision.headSha, revisionKey },
+      analysis: {
+        ...analysis,
+        findings: persistedFindings.map((finding) => ({
+          id: finding.id, findingKey: finding.findingKey, severity: finding.severity,
+          riskScore: finding.riskScore, confidence: finding.confidence, status: finding.status,
+          title: finding.title, summary: finding.summary, filePath: finding.filePath,
+          symbolName: finding.symbolName, startLine: finding.startLine, endLine: finding.endLine,
+          evidence: JSON.parse(finding.evidenceJson),
+          category: analysis.findings.find((f) => f.findingKey === finding.findingKey)?.category ?? "symbol_change",
+          suggestedInvestigation: analysis.findings.find((f) => f.findingKey === finding.findingKey)?.suggestedInvestigation ?? "",
+        })),
+      },
     });
   } catch (err) {
     const statusCode = typeof err === "object" && err !== null && "statusCode" in err
@@ -316,9 +355,10 @@ export async function GET(
     return NextResponse.json({
       pullRequest: { number: record.number, title: record.title, state: record.state, baseRef: record.baseRef, headRef: record.headRef },
       revisions: record.revisions.map((revision) => ({
-        id: revision.id, baseSha: revision.baseSha, headSha: revision.headSha,
+        id: revision.id, baseSha: revision.baseSha, mergeBaseSha: revision.mergeBaseSha, headSha: revision.headSha,
         status: revision.status, createdAt: revision.createdAt,
         summary: JSON.parse(revision.analysis?.summaryJson ?? "{}"),
+        graph: (() => { try { return JSON.parse(revision.analysis?.graphJson ?? "{}"); } catch { return {}; } })(),
         paths: JSON.parse(revision.analysis?.pathsJson ?? "[]"),
         tests: JSON.parse(revision.analysis?.testsJson ?? "[]"),
         files: revision.files.map((file) => ({
