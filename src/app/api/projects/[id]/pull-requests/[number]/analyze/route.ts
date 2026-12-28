@@ -189,6 +189,37 @@ export async function POST(
       },
     });
 
+    const existingRevision = await prisma.pullRequestRevision.findUnique({
+      where: { pullRequestId_revisionKey: { pullRequestId: record.id, revisionKey } },
+      include: { analysis: true, files: true, findings: { orderBy: [{ riskScore: "desc" }, { createdAt: "asc" }] } },
+    });
+    if (existingRevision?.status === "completed" && existingRevision.analysis) {
+      let graph: { limitations?: string[] } = {};
+      try { graph = JSON.parse(existingRevision.analysis.graphJson) as { limitations?: string[] }; } catch { graph = {}; }
+      return NextResponse.json({
+        pullRequest: { number: pr.number, title: pr.title, state: pr.state, draft: Boolean(pr.draft), base: pr.base, head: pr.head },
+        revision: { id: existingRevision.id, baseSha: existingRevision.baseSha, headSha: existingRevision.headSha, revisionKey },
+        analysis: {
+          summary: JSON.parse(existingRevision.analysis.summaryJson),
+          fileChanges: existingRevision.files.map((file) => ({
+            path: file.path, previousPath: file.previousPath, status: file.status,
+            additions: file.additions, deletions: file.deletions,
+            patch: file.patch, symbolChanges: JSON.parse(file.symbolChangesJson),
+          })),
+          paths: JSON.parse(existingRevision.analysis.pathsJson),
+          tests: JSON.parse(existingRevision.analysis.testsJson),
+          findings: existingRevision.findings.map((finding) => ({
+            id: finding.id, findingKey: finding.findingKey, severity: finding.severity,
+            riskScore: finding.riskScore, confidence: finding.confidence, status: finding.status,
+            title: finding.title, summary: finding.summary, filePath: finding.filePath,
+            symbolName: finding.symbolName, startLine: finding.startLine, endLine: finding.endLine,
+            evidence: JSON.parse(finding.evidenceJson),
+          })),
+          limitations: graph.limitations ?? [],
+        },
+      });
+    }
+
     const revision = await prisma.pullRequestRevision.upsert({
       where: { pullRequestId_revisionKey: { pullRequestId: record.id, revisionKey } },
       create: {
@@ -232,12 +263,12 @@ export async function POST(
         where: { revisionId: revision.id },
         create: {
           revisionId: revision.id, summaryJson: JSON.stringify(analysis.summary),
-          graphJson: JSON.stringify({ paths: analysis.paths }), pathsJson: JSON.stringify(analysis.paths),
+          graphJson: JSON.stringify({ paths: analysis.paths, limitations: analysis.limitations }), pathsJson: JSON.stringify(analysis.paths),
           testsJson: JSON.stringify(analysis.tests), completedAt: new Date(),
         },
         update: {
           summaryJson: JSON.stringify(analysis.summary),
-          graphJson: JSON.stringify({ paths: analysis.paths }),
+          graphJson: JSON.stringify({ paths: analysis.paths, limitations: analysis.limitations }),
           pathsJson: JSON.stringify(analysis.paths), testsJson: JSON.stringify(analysis.tests),
           completedAt: new Date(),
         },
