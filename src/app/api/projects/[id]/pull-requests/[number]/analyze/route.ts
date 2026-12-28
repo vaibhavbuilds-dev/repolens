@@ -63,9 +63,14 @@ async function githubFile(owner: string, repo: string, path: string, sha: string
     { headers: githubHeaders(), signal: AbortSignal.timeout(12_000), cache: "no-store" }
   );
   if (response.status === 404) return null;
-  if (!response.ok) return null;
+  if (response.status === 403 || response.status === 429) {
+    throw Object.assign(new Error("GitHub API rate limit or permission restriction while reading a file. Configure GITHUB_TOKEN and retry."), { statusCode: 429 });
+  }
+  if (!response.ok) {
+    throw Object.assign(new Error(`GitHub returned HTTP ${response.status} while reading file content.`), { statusCode: 502 });
+  }
   const payload = await response.json() as { content?: string; encoding?: string; size?: number };
-  if (payload.encoding !== "base64" || !payload.content || (payload.size ?? 0) > 250_000) return null;
+  if (payload.encoding !== "base64" || !payload.content || (payload.size ?? 0) > 100_000) return null;
   return Buffer.from(payload.content.replace(/\n/g, ""), "base64").toString("utf8");
 }
 
@@ -76,6 +81,20 @@ function safeStatus(status: string): PRFileStatus {
 
 function stableRevisionKey(baseSha: string, headSha: string): string {
   return createHash("sha256").update(`${baseSha}...${headSha}`).digest("hex");
+}
+
+async function mapWithConcurrency<T, R>(items: T[], concurrency: number, mapper: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  async function worker() {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      results[index] = await mapper(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));
+  return results;
 }
 
 export async function POST(
@@ -102,12 +121,16 @@ export async function POST(
 
     const apiBase = `https://api.github.com/repos/${encodeURIComponent(project.owner)}/${encodeURIComponent(project.repoName)}`;
     const pr = await githubJson<GitHubPullRequest>(`${apiBase}/pulls/${number}`);
-    const compare = await githubJson<{ files?: GitHubCompareFile[] }>(
-      `${apiBase}/compare/${encodeURIComponent(pr.base.sha)}...${encodeURIComponent(pr.head.sha)}`
-    );
-    const changed = (compare.files ?? []).slice(0, 300);
-    if ((compare.files ?? []).length > 300) {
-      return NextResponse.json({ error: { code: "PR_TOO_LARGE", message: "This PR changes more than 300 files. Split it into smaller pull requests for a complete review." } }, { status: 413 });
+    const changed: GitHubCompareFile[] = [];
+    for (let page = 1; page <= 4; page++) {
+      const batch = await githubJson<GitHubCompareFile[]>(
+        `${apiBase}/pulls/${number}/files?per_page=100&page=${page}`
+      );
+      changed.push(...batch);
+      if (changed.length > 300) {
+        return NextResponse.json({ error: { code: "PR_TOO_LARGE", message: "This PR changes more than 300 files. Split it into smaller pull requests for a complete review." } }, { status: 413 });
+      }
+      if (batch.length < 100) break;
     }
 
     const indexedDependencies = await prisma.dependency.findMany({
@@ -124,13 +147,16 @@ export async function POST(
       symbolNames: (() => { try { return JSON.parse(edge.symbolNamesJson) as string[]; } catch { return []; } })(),
     }));
 
-    const fileInputs: PRFileInput[] = await Promise.all(changed.map(async (file) => {
+    const astCandidates = changed.filter((file) => /\\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i.test(file.filename));
+    const snapshotPaths = new Set(astCandidates.slice(0, 40).map((file) => file.filename));
+    const fileInputs: PRFileInput[] = await mapWithConcurrency(changed, 3, async (file) => {
       const status = safeStatus(file.status);
       const basePath = file.previous_filename ?? file.filename;
-      const [baseContent, headContent] = await Promise.all([
+      const shouldFetchSnapshots = snapshotPaths.has(file.filename);
+      const [baseContent, headContent] = shouldFetchSnapshots ? await Promise.all([
         status === "added" ? Promise.resolve(null) : githubFile(project.owner!, project.repoName!, basePath, pr.base.sha),
         status === "removed" ? Promise.resolve(null) : githubFile(project.owner!, project.repoName!, file.filename, pr.head.sha),
-      ]);
+      ]) : [null, null];
       return {
         path: file.filename,
         previousPath: file.previous_filename ?? null,
@@ -141,11 +167,14 @@ export async function POST(
         baseContent,
         headContent,
       };
-    }));
+    });
 
     const analysis = analyzePullRequestImpact(fileInputs, dependencies);
     if (changed.some((file) => !file.patch)) {
       analysis.limitations.push("GitHub omitted one or more file patches (for example, binary or very large files); those changes are represented by file metadata and available snapshots only.");
+    }
+    if (astCandidates.length > 40) {
+      analysis.limitations.push("AST snapshots were limited to the first 40 changed TypeScript/JavaScript files to bound GitHub API usage and memory.");
     }
 
     const revisionKey = stableRevisionKey(pr.base.sha, pr.head.sha);
@@ -181,8 +210,11 @@ export async function POST(
         data: analysis.fileChanges.map((file) => ({
           revisionId: revision.id, path: file.path, previousPath: file.previousPath ?? null,
           status: file.status, additions: file.additions, deletions: file.deletions,
-          patch: file.patch ?? null, baseContent: file.baseContent ?? null,
-          headContent: file.headContent ?? null, symbolChangesJson: JSON.stringify(file.symbolChanges),
+          patch: file.patch ?? null,
+          // Source snapshots are analyzed in memory but never retained in the database.
+          baseContent: null,
+          headContent: null,
+          symbolChangesJson: JSON.stringify(file.symbolChanges),
         })),
       });
       await tx.pullRequestImpactFinding.deleteMany({ where: { revisionId: revision.id } });
