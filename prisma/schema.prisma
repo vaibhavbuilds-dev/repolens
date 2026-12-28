@@ -71,6 +71,7 @@ model Project {
   flows         CodeFlow[]
   conversations Conversation[]
   generatedDocs GeneratedDoc[]
+  pullRequests  PullRequestRecord[]
 
   @@index([userId, updatedAt])
   @@index([sourceType])
