@@ -284,6 +284,7 @@ model PullRequestRevision {
   pullRequestId String
   revisionKey String
   baseSha     String
+  mergeBaseSha String?
   headSha     String
   status      String   @default("pending") // pending | running | completed | failed
   createdAt   DateTime @default(now())
