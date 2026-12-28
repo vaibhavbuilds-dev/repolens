@@ -91,8 +91,12 @@ describe.skipIf(!hasTestDatabase)(
     });
     expect(project?.analysisStatus).toBe("completed");
     expect(project?.totalFiles).toBeGreaterThanOrEqual(25);
-    expect(project?.flows.some((f) => f.slug === "user-login")).toBe(true);
-    expect(project?.flows.some((f) => f.slug === "frontend-backend-api")).toBe(true);
+    const flowSymbols = project?.flows.map((flow) =>
+      (JSON.parse(flow.stepsJson) as Array<{ symbolName?: string }>).map((step) => step.symbolName)
+    ) ?? [];
+    expect(flowSymbols.some((symbols) =>
+      symbols.includes("loginRequest") && symbols.includes("loginController")
+    )).toBe(true);
     expect(JSON.parse(project?.docIssuesJson ?? "[]").length).toBeGreaterThanOrEqual(2);
 
     // Every flow step's line number must stay within its target file's actual lineCount
