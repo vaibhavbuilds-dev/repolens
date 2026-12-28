@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feature/pr-impact-intelligence]
+    branches: [feature/pr-impact-intelligence, feature/verification-engineering-memory]
 
 jobs:
   validate:

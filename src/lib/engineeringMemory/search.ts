@@ -1,0 +1,6 @@
+type Memory = { id:string; category:string; title:string; description:string; reasoning:string|null; status:string; confidence:string; sourceType:string; sourceRef:string|null; evidenceJson:string; filePathsJson:string; symbolsJson:string; relatedPr:number|null; revision:string|null; stale:boolean; createdAt:Date; verifiedAt:Date|null };
+const tokenize=(value:string)=>value.toLowerCase().split(/[^a-z0-9_./-]+/).filter(token=>token.length>1);
+export function rankMemories(memories:Memory[],query:string,limit=12){
+ const terms=[...new Set(tokenize(query))];
+ return memories.map(memory=>{const title=memory.title.toLowerCase();const text=[memory.category,title,memory.description,memory.reasoning??"",memory.sourceRef??"",memory.filePathsJson,memory.symbolsJson].join(" ").toLowerCase();const score=terms.reduce((sum,term)=>sum+(text.includes(term)?(title.includes(term)?4:1):0),0)+(memory.stale?-3:0)+(memory.status==="accepted"?2:0);return {memory,score};}).filter(item=>!terms.length||item.score>0).sort((a,b)=>b.score-a.score||b.memory.createdAt.getTime()-a.memory.createdAt.getTime()).slice(0,Math.max(1,Math.min(limit,30))).map(item=>({...item.memory,relevance:item.score}));
+}
