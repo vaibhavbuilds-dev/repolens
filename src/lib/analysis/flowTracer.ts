@@ -378,11 +378,34 @@ export function detectCodeFlows(
     const caller = findCaller(source, dependency.line);
     const handler = dependency.symbolNames[0];
     if (!caller || !handler) continue;
-    const targetSymbol = findSymbol(target, handler);
+
+    // Express route files commonly re-export handlers by importing them from
+    // controller modules. Resolve the local handler binding to its real symbol
+    // instead of incorrectly looking for the function inside the router file.
+    let handlerFile = target;
+    let targetSymbol = findSymbol(target, handler);
+    if (!targetSymbol) {
+      for (const imp of target.imports) {
+        if (!imp.resolvedPath) continue;
+        const importedFile = fileMap.get(imp.resolvedPath);
+        if (!importedFile) continue;
+        const localNames = imp.localNames?.length ? imp.localNames : imp.names;
+        const importedNames = imp.names;
+        const bindingIndex = localNames.findIndex((name) => name === handler);
+        if (bindingIndex < 0) continue;
+        const importedName = importedNames[bindingIndex] ?? handler;
+        const importedSymbol = findSymbol(importedFile, importedName) || findSymbol(importedFile, handler);
+        if (importedSymbol) {
+          handlerFile = importedFile;
+          targetSymbol = importedSymbol;
+          break;
+        }
+      }
+    }
     if (!targetSymbol) continue;
     addEdge({
       from: symbolId(source, caller),
-      to: symbolId(target, targetSymbol),
+      to: symbolId(handlerFile, targetSymbol),
       confidence: dependency.confidence,
       evidence: dependency.evidence,
       kind: "api_call",
