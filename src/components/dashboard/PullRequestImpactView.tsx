@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft, GitPullRequest, Loader2, ShieldCheck, AlertTriangle,
+  ArrowLeft, GitPullRequest, Loader2, ShieldCheck,
   Search, ZoomIn, ZoomOut, Maximize, RotateCcw, ExternalLink,
 } from "lucide-react";
 
@@ -255,12 +255,14 @@ export function PullRequestImpactView({ projectId }: { projectId: string }) {
           {tab === "History" && <HistoryTab history={history} />}
 
           {result.analysis.limitations.length > 0 && (
-            <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-              <h2 className="font-semibold text-amber-600"><AlertTriangle className="mr-2 inline h-4 w-4" />Analysis limitations</h2>
+            <details className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
+              <summary className="cursor-pointer text-sm font-medium text-[var(--text-secondary)]">
+                What this analysis could not check ({result.analysis.limitations.length})
+              </summary>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[var(--text-secondary)]">
                 {result.analysis.limitations.map((item) => <li key={item}>{item}</li>)}
               </ul>
-            </section>
+            </details>
           )}
           <p className="break-all text-xs text-[var(--text-muted)]">
             Base: {result.revision.baseSha} · Merge-base: {result.revision.mergeBaseSha ?? "not recorded"} · Head: {result.revision.headSha}
@@ -340,36 +342,58 @@ function BlastRadiusTab({ result }: { result: Result }) {
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<GraphEdge | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
+  const [showTests, setShowTests] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
 
+  const testCount = graph.nodes.filter((node) => node.kind === "test").length;
+  // With many tests the outer ring becomes unreadable, so tests start collapsed
+  // (count stays visible, one click shows them all; searching also reveals them).
+  const testsCollapsed = testCount > 18 && !showTests && !query;
   const visibleNodes = useMemo(() => graph.nodes.filter((node) => {
     if (mode === "direct" && node.depth > 1) return false;
     if (mode === "transitive" && node.kind === "impacted_file" && node.depth < 2) return false;
     if (verifiedOnly && node.confidence !== "verified") return false;
+    if (testsCollapsed && node.kind === "test") return false;
     if (query && !`${node.label} ${node.path}`.toLowerCase().includes(query.toLowerCase())) return false;
     return true;
-  }).slice(0, 160), [graph.nodes, mode, verifiedOnly, query]);
+  }).slice(0, 160), [graph.nodes, mode, verifiedOnly, query, testsCollapsed]);
   const visibleIds = new Set(visibleNodes.map((n) => n.id));
   const visibleEdges = graph.edges.filter((e) =>
     visibleIds.has(e.source) && visibleIds.has(e.target) && (!verifiedOnly || e.confidence === "verified"));
 
+  // Radial rings: changed files in the centre, then direct impact, then
+  // transitive impact, tests on the outer ring. The old column layout squeezed
+  // 65 nodes into a tall strip that shrank to unreadable size when fitted.
+  const RING_RADII = [0, 190, 305, 400];
+  const ringOf = (node: GraphNode) =>
+    node.kind === "changed_file" || node.kind === "changed_symbol" ? 0
+    : node.kind === "test" ? 3
+    : node.depth <= 1 ? 1 : node.depth === 2 ? 2 : 3;
+  const ringCounts = [0, 0, 0, 0];
+  for (const node of visibleNodes) ringCounts[ringOf(node)]++;
   const positions = useMemo(() => {
-    const byDepth = new Map<number, GraphNode[]>();
+    const byRing = new Map<number, GraphNode[]>();
     for (const node of visibleNodes) {
-      const depth = node.kind === "test" ? 4 : Math.min(node.depth, 3);
-      byDepth.set(depth, [...(byDepth.get(depth) ?? []), node]);
+      const ring = ringOf(node);
+      byRing.set(ring, [...(byRing.get(ring) ?? []), node]);
     }
-    const pos = new Map<string, { x: number; y: number }>();
-    for (const [depth, nodes] of byDepth) {
+    const pos = new Map<string, { x: number; y: number; ring: number }>();
+    for (const [ring, nodes] of byRing) {
+      const radius = ring === 0 ? (nodes.length > 1 ? 62 : 0) : RING_RADII[ring];
       nodes.forEach((node, i) => {
-        pos.set(node.id, { x: 90 + depth * 210, y: 60 + i * 56 });
+        const angle = (i / Math.max(nodes.length, 1)) * Math.PI * 2 - Math.PI / 2 + ring * 0.35;
+        pos.set(node.id, {
+          x: 560 + Math.cos(angle) * radius,
+          y: 440 + Math.sin(angle) * radius,
+          ring,
+        });
       });
     }
     return pos;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibleNodes]);
-  const height = Math.max(320, ...[...positions.values()].map((p) => p.y + 60));
   const connected = new Set<string>();
   if (hovered || selectedNode) {
     const focus = hovered ?? selectedNode!.id;
@@ -399,6 +423,12 @@ function BlastRadiusTab({ result }: { result: Result }) {
           className={`rounded-full px-3 py-1.5 text-xs ${verifiedOnly ? "bg-blue-600 text-white" : "border border-[var(--border-default)]"}`}>
           Verified only
         </button>
+        {testCount > 18 && (
+          <button onClick={() => setShowTests(!showTests)} aria-pressed={showTests}
+            className={`rounded-full px-3 py-1.5 text-xs ${showTests ? "bg-blue-600 text-white" : "border border-[var(--border-default)]"}`}>
+            {showTests ? `Hide ${testCount} tests` : `Show ${testCount} tests`}
+          </button>
+        )}
         <label className="flex items-center gap-2 rounded-full border border-[var(--border-default)] px-3 py-1.5 text-xs">
           <Search className="h-3.5 w-3.5" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search nodes"
@@ -408,17 +438,17 @@ function BlastRadiusTab({ result }: { result: Result }) {
           <button aria-label="Zoom in" onClick={() => setZoom(Math.min(2.5, zoom * 1.2))} className="rounded-lg border border-[var(--border-default)] p-2"><ZoomIn className="h-4 w-4" /></button>
           <button aria-label="Zoom out" onClick={() => setZoom(Math.max(0.4, zoom / 1.2))} className="rounded-lg border border-[var(--border-default)] p-2"><ZoomOut className="h-4 w-4" /></button>
           <button aria-label="Fit to view" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} className="rounded-lg border border-[var(--border-default)] p-2"><Maximize className="h-4 w-4" /></button>
-          <button aria-label="Reset graph" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); setSelectedNode(null); setSelectedEdge(null); setQuery(""); setMode("all"); setVerifiedOnly(false); }} className="rounded-lg border border-[var(--border-default)] p-2"><RotateCcw className="h-4 w-4" /></button>
+          <button aria-label="Reset graph" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); setSelectedNode(null); setSelectedEdge(null); setQuery(""); setMode("all"); setVerifiedOnly(false); setShowTests(false); }} className="rounded-lg border border-[var(--border-default)] p-2"><RotateCcw className="h-4 w-4" /></button>
         </div>
       </div>
       <p className="text-xs text-[var(--text-muted)]">
         Amber = changed file · red = changed symbol · blue = impacted file · green = test.
         Solid line = verified relationship · dashed line = inferred/possible. Drag to pan, click a node or line for evidence.
-        Showing {visibleNodes.length} of {graph.nodes.length} nodes.
+        Showing {visibleNodes.length} of {graph.nodes.length} nodes{testsCollapsed ? ` (${testCount} tests collapsed — use “Show ${testCount} tests”)` : ""}. Centre = changed, rings = direct impact, transitive impact, tests.
       </p>
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <div className="overflow-hidden rounded-2xl border border-[var(--border-default)] bg-[#0a0b10]">
-          <svg viewBox={`0 0 980 ${height}`} className="h-[520px] w-full cursor-grab touch-none"
+          <svg viewBox="0 0 1120 880" className="h-[640px] w-full cursor-grab touch-none"
             role="img" aria-label="Blast radius graph of changed and impacted files"
             onPointerDown={(e) => { dragRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y }; }}
             onPointerMove={(e) => {
@@ -428,6 +458,14 @@ function BlastRadiusTab({ result }: { result: Result }) {
             onPointerUp={() => { dragRef.current = null; }}
             onPointerLeave={() => { dragRef.current = null; setHovered(null); }}>
             <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
+              {RING_RADII.slice(1).map((radius, i) => (
+                <g key={radius}>
+                  <circle cx={560} cy={440} r={radius} fill="none" stroke="#ffffff" strokeOpacity={0.07} strokeDasharray="3 6" />
+                  <text x={560} y={440 - radius - 8} textAnchor="middle" fill="#94a3b8" fontSize={12}>
+                    {["Direct impact", "Transitive impact", "Tests / far impact"][i]} ({ringCounts[i + 1]})
+                  </text>
+                </g>
+              ))}
               {visibleEdges.map((edge) => {
                 const a = positions.get(edge.source); const b = positions.get(edge.target);
                 if (!a || !b) return null;
@@ -453,9 +491,15 @@ function BlastRadiusTab({ result }: { result: Result }) {
                     onMouseEnter={() => setHovered(node.id)}
                     onMouseLeave={() => setHovered(null)}
                     onClick={() => { setSelectedNode(node); setSelectedEdge(null); }}>
-                    <circle r={node.kind === "changed_file" ? 13 : 10} fill={NODE_COLORS[node.kind] ?? "#64748b"}
-                      stroke={selectedNode?.id === node.id ? "#fff" : "none"} strokeWidth={2.5} />
-                    <text x={16} y={4} fill="#e5e7eb" fontSize={11}>{node.label}</text>
+                    <circle r={pos.ring === 0 ? 16 : pos.ring === 1 ? 13 : pos.ring === 2 ? 11 : 9} fill={NODE_COLORS[node.kind] ?? "#64748b"}
+                      stroke={selectedNode?.id === node.id || hovered === node.id ? "#fff" : "none"} strokeWidth={2.5} />
+                    {(pos.ring <= 1 || ringCounts[pos.ring] <= 26 || hovered === node.id || selectedNode?.id === node.id || Boolean(query)) && (
+                      <text x={pos.x >= 560 ? 20 : -20} y={5} textAnchor={pos.x >= 560 ? "start" : "end"}
+                        fill="#e5e7eb" fontSize={pos.ring <= 1 ? 14 : 12.5} fontWeight={pos.ring === 0 ? 600 : 400}
+                        style={{ paintOrder: "stroke", stroke: "#0a0b10", strokeWidth: 3 }}>
+                        {node.label}
+                      </text>
+                    )}
                     <title>{`${node.path} — ${node.detail}`}</title>
                   </g>
                 );
