@@ -45,7 +45,7 @@ afterEach(() => {
 
 describe("GitHub repository archive download", () => {
   it("downloads and extracts a normal ZIP archive", async () => {
-    mockGitHubFetch(new Response(await validZip()));
+    mockGitHubFetch(new Response(Buffer.from(await validZip())));
 
     const result = await fetchPublicGitHubRepo(REPOSITORY_URL);
 
@@ -189,7 +189,7 @@ describe("GitHub repository archive download", () => {
       }
       if (url.startsWith("https://codeload.github.com/")) {
         codeloadAuthorization = new Headers(init?.headers).get("authorization");
-        return new Response(archiveZip);
+        return new Response(Buffer.from(archiveZip));
       }
       throw new Error(`Unexpected mocked GitHub request: ${url}`);
     });
