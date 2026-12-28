@@ -256,3 +256,104 @@ model GeneratedDoc {
 
   @@index([projectId, kind])
 }
+
+// PR analysis records are separate from the mutable project-wide index. Each
+// revision is keyed by immutable Git commit SHAs so re-analysis never rewrites
+// the evidence that supported an earlier review.
+model PullRequestRecord {
+  id          String   @id @default(cuid())
+  projectId   String
+  number      Int
+  title       String
+  state       String   @default("open")
+  baseRef     String
+  headRef     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project   Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revisions PullRequestRevision[]
+
+  @@unique([projectId, number])
+  @@index([projectId, updatedAt])
+}
+
+model PullRequestRevision {
+  id          String   @id @default(cuid())
+  pullRequestId String
+  revisionKey String
+  baseSha     String
+  headSha     String
+  status      String   @default("pending") // pending | running | completed | failed
+  createdAt   DateTime @default(now())
+  completedAt DateTime?
+
+  pullRequest PullRequestRecord @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  files       PullRequestChangedFile[]
+  analysis    PullRequestImpactAnalysis?
+  findings    PullRequestImpactFinding[]
+
+  @@unique([pullRequestId, revisionKey])
+  @@index([pullRequestId, createdAt])
+  @@index([baseSha, headSha])
+}
+
+model PullRequestChangedFile {
+  id                String   @id @default(cuid())
+  revisionId        String
+  path              String
+  previousPath      String?
+  status            String
+  additions         Int      @default(0)
+  deletions         Int      @default(0)
+  patch             String?
+  baseContent       String?
+  headContent       String?
+  symbolChangesJson String   @default("[]")
+  createdAt         DateTime @default(now())
+
+  revision PullRequestRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+
+  @@unique([revisionId, path])
+  @@index([revisionId, status])
+}
+
+model PullRequestImpactAnalysis {
+  id          String   @id @default(cuid())
+  revisionId  String   @unique
+  status      String   @default("completed")
+  summaryJson String   @default("{}")
+  graphJson   String   @default("{}")
+  pathsJson   String   @default("[]")
+  testsJson   String   @default("[]")
+  createdAt   DateTime @default(now())
+  completedAt DateTime @default(now())
+
+  revision PullRequestRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+}
+
+model PullRequestImpactFinding {
+  id             String   @id @default(cuid())
+  revisionId     String
+  findingKey     String
+  severity       String   // critical | high | medium | low | info
+  riskScore      Int
+  confidence     String   // verified | inferred | possible | unresolved
+  status         String   @default("open") // open | accepted | dismissed | fixed
+  title          String
+  summary        String
+  filePath       String
+  symbolName     String?
+  startLine      Int?
+  endLine        Int?
+  evidenceJson   String   @default("[]")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  revision PullRequestRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+
+  @@unique([revisionId, findingKey])
+  @@index([revisionId, severity])
+  @@index([revisionId, status])
+}
+
