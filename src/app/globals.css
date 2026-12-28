@@ -162,15 +162,44 @@ pre,
   display: none !important;
 }
 
-/* Landing page motion — subtle, and off for reduced-motion users */
+/* Landing page motion — scroll reveals, headline rise, magnetic pills.
+   The 3D-feeling hero stage is canvas (HeroStage.tsx) with this SVG as
+   its fallback. Everything here is off for reduced-motion users. */
 .landing-reveal {
   opacity: 0;
   transform: translateY(28px);
-  transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1), transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  filter: blur(6px);
+  transition:
+    opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.9s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .landing-reveal-visible {
   opacity: 1;
   transform: none;
+  filter: none;
+}
+@keyframes landing-rise {
+  from {
+    transform: translateY(110%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.landing-line {
+  animation: landing-rise 1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.landing-magnetic {
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.25s ease,
+    color 0.25s ease;
+  will-change: transform;
+}
+.landing-magnetic:focus-visible {
+  outline: 2px solid #2545e8;
+  outline-offset: 3px;
 }
 @keyframes landing-dash {
   to {
@@ -199,11 +228,16 @@ pre,
   .landing-reveal {
     opacity: 1;
     transform: none;
+    filter: none;
     transition: none;
   }
   .landing-edge,
-  .landing-node {
+  .landing-node,
+  .landing-line {
     animation: none;
+  }
+  .landing-magnetic {
+    transition: none;
   }
 }
 

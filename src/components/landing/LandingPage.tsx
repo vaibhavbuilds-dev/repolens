@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
+import { HeroStage } from "@/components/landing/HeroStage";
+import { MagneticLink, ScrollFillText, ScrollRibbon } from "@/components/landing/motion";
 
 const FEATURES = [
   {
@@ -32,65 +34,6 @@ function Plus({ className = "" }: { className?: string }) {
     <span aria-hidden="true" className={`select-none text-sm font-light text-neutral-400 ${className}`}>
       +
     </span>
-  );
-}
-
-function GraphStage() {
-  const nodes: Array<{ x: number; y: number; label: string; kind: string; color: string }> = [
-    { x: 120, y: 110, label: "page.tsx", kind: "ENTRY", color: "#a78bfa" },
-    { x: 120, y: 250, label: "login.tsx", kind: "ENTRY", color: "#a78bfa" },
-    { x: 340, y: 80, label: "api/import", kind: "CONTROLLER", color: "#22d3ee" },
-    { x: 340, y: 210, label: "analyzer.ts", kind: "CONTROLLER", color: "#22d3ee" },
-    { x: 340, y: 340, label: "ask.ts", kind: "CONTROLLER", color: "#22d3ee" },
-    { x: 580, y: 140, label: "resolver.ts", kind: "MODULE", color: "#34d399" },
-    { x: 580, y: 290, label: "retrieval.ts", kind: "MODULE", color: "#34d399" },
-    { x: 800, y: 210, label: "postgres", kind: "DATABASE", color: "#60a5fa" },
-  ];
-  const edges: Array<[number, number, boolean]> = [
-    [0, 2, false],
-    [0, 3, false],
-    [1, 4, true],
-    [2, 5, false],
-    [3, 5, false],
-    [3, 6, false],
-    [4, 6, false],
-    [5, 7, false],
-    [6, 7, true],
-  ];
-  return (
-    <svg viewBox="0 0 920 440" className="h-auto w-full" role="img" aria-label="Architecture graph showing files connected by imports">
-      <defs>
-        <radialGradient id="stageGlow" cx="50%" cy="45%" r="65%">
-          <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0.35" />
-          <stop offset="60%" stopColor="#0b1026" stopOpacity="0.12" />
-          <stop offset="100%" stopColor="#05070f" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <rect width="920" height="440" fill="url(#stageGlow)" />
-      {edges.map(([a, b, dashed], i) => (
-        <path
-          key={i}
-          d={`M ${nodes[a].x + 70} ${nodes[a].y} C ${nodes[a].x + 150} ${nodes[a].y}, ${nodes[b].x - 150} ${nodes[b].y}, ${nodes[b].x - 70} ${nodes[b].y}`}
-          fill="none"
-          stroke={dashed ? "#64748b" : "#3b82f6"}
-          strokeWidth="1.4"
-          strokeDasharray={dashed ? "4 6" : "6 8"}
-          className="landing-edge"
-          opacity="0.75"
-        />
-      ))}
-      {nodes.map((n) => (
-        <g key={n.label} className="landing-node">
-          <rect x={n.x - 70} y={n.y - 26} width="140" height="52" rx="12" fill="#0b0f1e" stroke={n.color} strokeOpacity="0.65" />
-          <text x={n.x - 56} y={n.y - 6} fill={n.color} fontSize="9" letterSpacing="1.5" fontFamily="monospace">
-            {n.kind}
-          </text>
-          <text x={n.x - 56} y={n.y + 14} fill="#f4f4f5" fontSize="14" fontFamily="monospace">
-            {n.label}
-          </text>
-        </g>
-      ))}
-    </svg>
   );
 }
 
@@ -162,17 +105,23 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
           <p className="landing-reveal text-xs font-semibold uppercase tracking-[0.3em] text-neutral-500">
             Codebase understanding, without getting lost
           </p>
-          <h1 className="landing-reveal mt-8 max-w-5xl text-5xl font-semibold leading-[1.02] tracking-tight sm:text-7xl lg:text-8xl">
-            Understand any codebase.
-            <span className="text-neutral-400"> Without getting lost.</span>
+          <h1 className="mt-8 max-w-5xl text-5xl font-semibold leading-[1.02] tracking-tight sm:text-7xl lg:text-8xl">
+            <span className="block overflow-hidden pb-1">
+              <span className="landing-line block">Understand any codebase.</span>
+            </span>
+            <span className="block overflow-hidden pb-2">
+              <span className="landing-line block text-neutral-400" style={{ animationDelay: "0.14s" }}>
+                Without getting lost.
+              </span>
+            </span>
           </h1>
           <div className="landing-reveal mt-10 flex flex-wrap items-center gap-4">
-            <Link
+            <MagneticLink
               href={ctaHref}
-              className="rounded-full bg-[#111318] px-8 py-4 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-blue-700"
+              className="inline-block rounded-full bg-[#111318] px-8 py-4 text-sm font-semibold text-white hover:bg-blue-700"
             >
               {ctaLabel} •
-            </Link>
+            </MagneticLink>
             <p className="max-w-sm text-sm leading-relaxed text-neutral-500">
               Paste a GitHub repo link. RepoLens maps the architecture, traces the flows, and answers with citations.
             </p>
@@ -182,7 +131,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         {/* Stage card — colour lives here */}
         <section className="landing-reveal mt-20">
           <div className="overflow-hidden rounded-[28px] bg-[#05070f] px-4 py-10 shadow-2xl sm:px-10">
-            <GraphStage />
+            <HeroStage />
           </div>
           <div className="mt-5 flex items-center justify-between text-xs uppercase tracking-[0.3em] text-neutral-400">
             <Plus />
@@ -192,15 +141,17 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         </section>
 
         {/* Statement */}
-        <section className="py-32 sm:py-44">
-          <h2 className="landing-reveal max-w-4xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
-            Writing code is easy now. <span className="text-neutral-400">Understanding someone else&apos;s is not.</span>
-          </h2>
-          <p className="landing-reveal mt-8 max-w-2xl text-base leading-relaxed text-neutral-500 sm:text-lg">
-            RepoLens reads a repository the way a careful engineer would — imports, calls, routes, models — and turns
-            it into a map you can actually navigate. It never executes your code, and it separates verified facts from
-            inferences, always.
-          </p>
+        <section className="relative py-32 sm:py-44">
+          <ScrollRibbon />
+          <div className="relative">
+            <h2 className="landing-reveal max-w-4xl text-4xl font-semibold leading-tight tracking-tight sm:text-6xl">
+              Writing code is easy now. <span className="text-neutral-400">Understanding someone else&apos;s is not.</span>
+            </h2>
+            <ScrollFillText
+              className="mt-8 max-w-2xl text-base font-medium leading-relaxed text-[#111318] sm:text-lg"
+              text="RepoLens reads a repository the way a careful engineer would — imports, calls, routes, models — and turns it into a map you can actually navigate. It never executes your code, and it separates verified facts from inferences, always."
+            />
+          </div>
         </section>
 
         {/* Features */}
@@ -264,12 +215,14 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             <br />
             your next repo?
           </h2>
-          <Link
-            href={ctaHref}
-            className="landing-reveal mt-12 inline-block rounded-full bg-[#111318] px-10 py-5 text-base font-semibold text-white transition hover:-translate-y-0.5 hover:bg-blue-700"
-          >
-            {ctaLabel} •
-          </Link>
+          <span className="landing-reveal mt-12 inline-block">
+            <MagneticLink
+              href={ctaHref}
+              className="inline-block rounded-full bg-[#111318] px-10 py-5 text-base font-semibold text-white hover:bg-blue-700"
+            >
+              {ctaLabel} •
+            </MagneticLink>
+          </span>
           <p className="landing-reveal mt-6 text-sm text-neutral-500">
             Free to use. Your projects stay yours — login is through GitHub.
           </p>
