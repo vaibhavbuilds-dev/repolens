@@ -147,7 +147,7 @@ export async function POST(
       symbolNames: (() => { try { return JSON.parse(edge.symbolNamesJson) as string[]; } catch { return []; } })(),
     }));
 
-    const astCandidates = changed.filter((file) => /\\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i.test(file.filename));
+    const astCandidates = changed.filter((file) => /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/i.test(file.filename));
     const snapshotPaths = new Set(astCandidates.slice(0, 40).map((file) => file.filename));
     const fileInputs: PRFileInput[] = await mapWithConcurrency(changed, 3, async (file) => {
       const status = safeStatus(file.status);
