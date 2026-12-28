@@ -226,3 +226,53 @@ export async function POST(
     return errorToResponse(err);
   }
 }
+
+
+export async function GET(
+  _req: Request,
+  context: { params: Promise<{ id: string; number: string }> }
+) {
+  try {
+    const { id, number: rawNumber } = await context.params;
+    const access = await requireProjectAccess(id);
+    if (!access.ok) return access.response;
+    const number = Number(rawNumber);
+    if (!Number.isSafeInteger(number) || number <= 0) {
+      return NextResponse.json({ error: { code: "INVALID_PR_NUMBER", message: "A valid positive pull request number is required." } }, { status: 400 });
+    }
+    const record = await prisma.pullRequestRecord.findUnique({
+      where: { projectId_number: { projectId: id, number } },
+      include: {
+        revisions: {
+          orderBy: { createdAt: "desc" },
+          include: { analysis: true, findings: { orderBy: [{ riskScore: "desc" }, { createdAt: "asc" }] }, files: true },
+        },
+      },
+    });
+    if (!record) return NextResponse.json({ pullRequest: null, revisions: [] });
+    return NextResponse.json({
+      pullRequest: { number: record.number, title: record.title, state: record.state, baseRef: record.baseRef, headRef: record.headRef },
+      revisions: record.revisions.map((revision) => ({
+        id: revision.id, baseSha: revision.baseSha, headSha: revision.headSha,
+        status: revision.status, createdAt: revision.createdAt,
+        summary: JSON.parse(revision.analysis?.summaryJson ?? "{}"),
+        paths: JSON.parse(revision.analysis?.pathsJson ?? "[]"),
+        tests: JSON.parse(revision.analysis?.testsJson ?? "[]"),
+        files: revision.files.map((file) => ({
+          path: file.path, previousPath: file.previousPath, status: file.status,
+          additions: file.additions, deletions: file.deletions,
+          symbolChanges: JSON.parse(file.symbolChangesJson),
+        })),
+        findings: revision.findings.map((finding) => ({
+          id: finding.id, findingKey: finding.findingKey, severity: finding.severity,
+          riskScore: finding.riskScore, confidence: finding.confidence, status: finding.status,
+          title: finding.title, summary: finding.summary, filePath: finding.filePath,
+          symbolName: finding.symbolName, startLine: finding.startLine, endLine: finding.endLine,
+          evidence: JSON.parse(finding.evidenceJson),
+        })),
+      })),
+    });
+  } catch (err) {
+    return errorToResponse(err);
+  }
+}
