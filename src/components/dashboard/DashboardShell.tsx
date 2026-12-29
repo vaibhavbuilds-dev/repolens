@@ -505,7 +505,7 @@ export function DashboardShell({
                     aiStatus.configured ? "bg-emerald-500" : "bg-amber-500"
                   }`}
                 />
-                {aiStatus.configured ? `${aiStatus.provider}` : "Static Mode"}
+                {aiStatus.configured ? `${aiStatus.provider === "gemini" ? "Gemini" : aiStatus.provider} AI` : "Static Mode"}
               </span>
             )}
             <AccountMenu name={user.name} githubLogin={user.githubLogin} image={user.image} />
