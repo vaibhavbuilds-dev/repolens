@@ -7,9 +7,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ work
   const { workspaceId } = await params;
   if (!(await requireWorkspacePermission(workspaceId, user.id, "workspace:manage")))
     return NextResponse.json({ error: { code: "FORBIDDEN", message: "Audit history is visible to workspace owners/admins." } }, { status: 403 });
-  const take = Math.min(200, Math.max(1, Number(new URL(req.url).searchParams.get("take") ?? 100) || 100));
-  const events = await prisma.workspaceAuditEvent.findMany({ where: { workspaceId },
-    orderBy: { createdAt: "desc" }, take,
+  const sp = new URL(req.url).searchParams;
+  const take = Math.min(200, Math.max(1, Number(sp.get("take") ?? 100) || 100));
+  const cursor = sp.get("cursor");
+  const rows = await prisma.workspaceAuditEvent.findMany({ where: { workspaceId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: take + 1,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     include: { actor: { select: { id: true, name: true, githubLogin: true } } } });
-  return NextResponse.json({ events });
+  const hasMore = rows.length > take;
+  const events = hasMore ? rows.slice(0, take) : rows;
+  return NextResponse.json({ events, nextCursor: hasMore ? events[events.length - 1].id : null });
 }

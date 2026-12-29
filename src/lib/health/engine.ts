@@ -416,8 +416,11 @@ export function parseCoverageReport(content: string, formatHint?: string): Cover
 }
 /** Real New Code gate: only findings absent from the baseline scan count.
  *  Missing baseline => insufficient_evidence, never overall fallback. */
-export function evaluateNewCodeGate(conditions: GateConditions, result: HealthResult, baselineKeys: Set<string> | null) {
-  if (!baselineKeys) return { status: "insufficient_evidence", details: [{ condition: "baseline", passed: null, actual: null, threshold: "previous completed scan required" }] };
+export function isValidBaseline(b: { status: string; partial: boolean; revisionSha: string | null; completeness: number } | null, targetRevision: string | null): boolean {
+  return Boolean(b && b.status === "completed" && !b.partial && b.revisionSha && targetRevision && b.revisionSha !== targetRevision && b.completeness >= 50);
+}
+export function evaluateNewCodeGate(conditions: GateConditions, result: HealthResult, baselineKeys: Set<string> | null, baselineValid = true) {
+  if (!baselineKeys || !baselineValid) return { status: "insufficient_evidence", details: [{ condition: "baseline", passed: null, actual: baselineValid ? null : "partial/incomplete/same-revision baseline rejected", threshold: "previous completed non-partial scan at a different known revision required" }] };
   const fresh = result.findings.filter((f) => !baselineKeys.has(f.findingKey));
   const scoped: HealthResult = { ...result, findings: fresh,
     summary: { ...result.summary, critical: fresh.filter((f) => f.severity === "critical").length,

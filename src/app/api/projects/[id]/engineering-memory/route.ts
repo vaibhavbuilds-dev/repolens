@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireProjectAccess } from "@/lib/authz";
 import { rankMemories, MEMORY_CATEGORIES } from "@/lib/engineeringMemory/search";
+import { workspacePlan } from "@/lib/billing/entitlements";
 
 const STATUSES = ["proposed", "under_review", "accepted", "rejected", "superseded", "deprecated"] as const;
 
@@ -69,6 +70,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
   const body = parsed.data;
+  const project = await prisma.project.findUnique({ where: { id }, select: { workspaceId: true } });
+  if (project?.workspaceId) {
+    const plan = await workspacePlan(project.workspaceId);
+    const count = await prisma.engineeringMemory.count({ where: { project: { workspaceId: project.workspaceId }, deletedAt: null } });
+    if (count >= plan.limits.memoryRecords)
+      return NextResponse.json({ error: { code: "ENTITLEMENT_LIMIT", message: `${plan.name} plan allows ${plan.limits.memoryRecords} memory records. Upgrade for more.` } }, { status: 402 });
+  }
   const memory = await prisma.$transaction(async (tx) => {
     const created = await tx.engineeringMemory.create({
       data: {

@@ -15,10 +15,12 @@ export async function GET(req: Request) {
     const params = new URL(req.url).searchParams;
     const workspaceId = params.get("workspaceId");
     const take = Math.min(100, Math.max(1, Number(params.get("take") ?? 50) || 50));
+    const cursor = params.get("cursor");
     const projects = await prisma.project.findMany({
       where: { AND: [projectAccessWhere(user.id), ...(workspaceId ? [{ workspaceId }] : [])] },
-      take,
-      orderBy: [{ updatedAt: "desc" }],
+      take: take + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
       select: {
         id: true,
         slug: true,
@@ -46,8 +48,11 @@ export async function GET(req: Request) {
       },
     });
 
+    const hasMore = projects.length > take;
+    const page = hasMore ? projects.slice(0, take) : projects;
     return NextResponse.json({
-      projects: projects.map((p) => ({
+      nextCursor: hasMore ? page[page.length - 1].id : null,
+      projects: page.map((p) => ({
         ...p,
         frameworks: safeJsonParse<string[]>(p.frameworksJson, []),
         languages: safeJsonParse<LanguageStat[]>(p.languagesJson, []),

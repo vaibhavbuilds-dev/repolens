@@ -14,7 +14,7 @@ function env(name: string): string | null { const v = process.env[name]?.trim();
 export function getPlans(): Plan[] {
   return [
     { key: "free", name: "Free", perSeat: false,
-      limits: { repositories: 3, healthScansPerMonth: 10, verificationRunsPerMonth: 20, aiReviewsPerMonth: 0, members: 1, memoryRecords: 50, historyDays: 30, advancedQualityGates: false, reportExport: false, teamWorkspace: false },
+      limits: { repositories: 3, healthScansPerMonth: 10, verificationRunsPerMonth: 20, aiReviewsPerMonth: 20, members: 1, memoryRecords: 50, historyDays: 30, advancedQualityGates: false, reportExport: false, teamWorkspace: false },
       priceIds: { monthly: null, annual: null }, displayPrice: { monthly: "Free", annual: "Free" } },
     { key: "pro", name: "Pro", perSeat: false,
       limits: { repositories: 25, healthScansPerMonth: 200, verificationRunsPerMonth: 500, aiReviewsPerMonth: 200, members: 1, memoryRecords: 2000, historyDays: 365, advancedQualityGates: true, reportExport: true, teamWorkspace: false },

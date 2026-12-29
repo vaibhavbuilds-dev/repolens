@@ -7,7 +7,7 @@ type Scan = {
   findings: { id: string; status?: string; category: string; severity: string; confidence: string; title: string; description: string; filePath: string | null; startLine: number | null; remediation: string; effortEstimate: string }[];
   dependencies: { id: string; ecosystem: string; packageName: string; resolvedVersion: string | null; advisoryStatus: string; vulnerabilityIdsJson: string; manifestPath: string }[];
   partial?: boolean; scannedFiles?: number; totalFiles?: number;
-  gateEvaluations: { id: string; status: string; detailsJson: string; baselineRevision?: string | null; gate: { id: string; name: string; scope: string; enabled: boolean } }[];
+  gateEvaluations: { id: string; status: string; detailsJson: string; baselineRevision?: string | null; gate: { id: string; name: string; scope: string; enabled: boolean; conditionsJson?: string } }[];
 };
 const TABS = ["Overview","Issues","Security","Dependencies","Maintainability","Architecture","Testing","Technical Debt","Trends","Quality Gates","Scan History"] as const;
 const SEV_COLOR: Record<string, string> = { critical: "#f87171", high: "#fb923c", medium: "#facc15", low: "#60a5fa", info: "#9ca3af" };
@@ -41,10 +41,10 @@ export default function HealthView({ projectId }: { projectId: string }) {
     if (!res.ok) { const d = await res.json().catch(() => ({})); setError(d?.error?.message ?? "Could not update finding."); }
     await load();
   }
-  const [gateName, setGateName] = useState(""); const [gateScope, setGateScope] = useState("overall");
+  const [gateName, setGateName] = useState(""); const [gateScope, setGateScope] = useState("overall"); const [maxCritical, setMaxCritical] = useState(0); const [maxHigh, setMaxHigh] = useState(5); const [minScore, setMinScore] = useState("");
   async function createGate() {
     const res = await fetch(`/api/projects/${projectId}/health/quality-gates`, { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: gateName || "Quality gate", scope: gateScope, conditions: { maxCritical: 0, maxHigh: 5 } }) });
+      body: JSON.stringify({ name: gateName || "Quality gate", scope: gateScope, conditions: { maxCritical, maxHigh, ...(minScore ? { minOverallScore: Number(minScore) } : {}) } }) });
     if (!res.ok) { const d = await res.json().catch(() => ({})); setError(d?.error?.message ?? "Could not create gate."); }
     setGateName(""); await load();
   }
@@ -93,7 +93,7 @@ export default function HealthView({ projectId }: { projectId: string }) {
             </div>
           )}
           {tab === "Overview" && <section style={{ marginTop: 16 }}>
-            <p>{summary.findings ?? 0} findings · {summary.critical ?? 0} critical · {summary.high ?? 0} high · {summary.cycles ?? 0} circular dependencies · vulnerable dependencies: {summary.vulnerableDependencies === null ? "unknown (provider unavailable)" : summary.vulnerableDependencies ?? 0} · coverage: unavailable (no coverage report)</p>
+            <p>{summary.findings ?? 0} findings · {summary.critical ?? 0} critical · {summary.high ?? 0} high · {summary.cycles ?? 0} circular dependencies · vulnerable dependencies: {summary.vulnerableDependencies === null ? "unknown (provider unavailable)" : summary.vulnerableDependencies ?? 0} · coverage: {summary.coverage ? `${summary.coverage.lineCoverage ?? "n/a"}% lines (${summary.coverage.format}, revision ${String(summary.coverage.revisionSha ?? "").slice(0, 8)})` : "unavailable (no matching-revision coverage report)"}</p>
             <p style={{ opacity: 0.8 }}>New since last scan: {summary.newFindings ?? "—"} · Resolved: {summary.resolvedFindings ?? "—"}. Fix critical/high first, then dependency and architecture hotspots.</p>
             <FindingList findings={findings.slice(0, 10)} onAction={findingAction} />
           </section>}
@@ -114,14 +114,18 @@ export default function HealthView({ projectId }: { projectId: string }) {
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
               <input aria-label="Gate name" placeholder="New gate name" value={gateName} onChange={(e) => setGateName(e.target.value)} style={input} />
               <select aria-label="Gate scope" value={gateScope} onChange={(e) => setGateScope(e.target.value)} style={input}>
-                <option value="overall">Overall code</option><option value="new_code">New code (vs previous scan)</option>
+                <option value="overall">Overall code</option><option value="new_code">New findings vs previous complete scan (paid)</option>
               </select>
+              <label>Max critical <input aria-label="Max critical" type="number" min={0} value={maxCritical} onChange={(e) => setMaxCritical(Number(e.target.value))} style={{ ...input, width: 70 }} /></label>
+              <label>Max high <input aria-label="Max high" type="number" min={0} value={maxHigh} onChange={(e) => setMaxHigh(Number(e.target.value))} style={{ ...input, width: 70 }} /></label>
+              <label>Min score <input aria-label="Min overall score" type="number" min={0} max={100} placeholder="optional" value={minScore} onChange={(e) => setMinScore(e.target.value)} style={{ ...input, width: 90 }} /></label>
               <button onClick={createGate} style={{ background: "#2563eb", color: "#fff", padding: "9px 16px", borderRadius: 999, fontWeight: 600 }}>Create gate</button>
             </div>
             {scan.gateEvaluations.map((g) => <div key={g.id} style={card}><strong>{g.gate.name} ({g.gate.scope}): {g.status}</strong>
               {g.gate.scope === "new_code" && <span style={{ opacity: 0.75 }}> · baseline {g.baselineRevision?.slice(0, 8) ?? "none — insufficient evidence"}</span>}
               <span style={{ marginLeft: 10 }}>
                 <button onClick={() => gateAction(g.gate.id, { enabled: !g.gate.enabled })}>{g.gate.enabled ? "Disable" : "Enable"}</button>{" "}
+                <button onClick={() => gateAction(g.gate.id, { conditions: { maxCritical, maxHigh, ...(minScore ? { minOverallScore: Number(minScore) } : {}) } })}>Apply thresholds above</button>{" "}
                 <button onClick={() => { if (confirm("Delete this gate?")) gateAction(g.gate.id, {}, "DELETE"); }}>Delete</button>
               </span>
               <ul>{(JSON.parse(g.detailsJson || "[]") as { condition: string; actual: unknown; threshold: unknown; passed: boolean | null }[]).map((d, i) => <li key={i}>{d.condition}: actual {String(d.actual)} vs threshold {String(d.threshold)} — {d.passed === null ? "insufficient evidence" : d.passed ? "passed" : "failed"}</li>)}</ul></div>)}

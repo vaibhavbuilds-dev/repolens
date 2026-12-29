@@ -1,8 +1,8 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/db";
-import { analyzeHealth, evaluateGate, evaluateNewCodeGate, parseManifests, parseRepolensConfig, DEFAULT_GATE, type GateConditions } from "./engine";
+import { analyzeHealth, evaluateGate, evaluateNewCodeGate, isValidBaseline, parseManifests, parseRepolensConfig, DEFAULT_GATE, type GateConditions } from "./engine";
 import { queryOsv } from "./osv";
-import { checkEntitlement, recordUsage } from "@/lib/billing/entitlements";
+import { reserveUsage, confirmUsage, releaseUsage } from "@/lib/billing/entitlements";
 
 const PAGE = 1000;
 const MAX_FILES = 10000, MAX_SYMBOLS = 25000, MAX_EDGES = 50000;
@@ -36,20 +36,55 @@ async function loadIndex(projectId: string) {
 export async function runHealthScan(projectId: string, userId: string, scanType = "manual", clientKey?: string) {
   const project = await prisma.project.findFirst({ where: { id: projectId }, select: { id: true, workspaceId: true, commitHash: true, defaultBranch: true, docIssuesJson: true } });
   if (!project) throw new Error("PROJECT_NOT_FOUND");
-  const idempotencyKey = clientKey ? `health:${projectId}:${clientKey}` : `health:${projectId}:${randomUUID()}`;
-  const existing = await prisma.healthScan.findUnique({ where: { idempotencyKey } });
-  if (existing) return existing; // retry of the same intentional operation
-  const running = await prisma.healthScan.findFirst({ where: { projectId, status: "running",
-    startedAt: { gt: new Date(Date.now() - 15 * 60_000) } } });
-  if (running) { const e = new Error("A health scan is already running for this project.") as Error & { code?: string }; e.code = "SCAN_IN_PROGRESS"; throw e; }
+  const baseKey = clientKey ? `health:${projectId}:${clientKey}` : `health:${projectId}:${randomUUID()}`;
+  // State machine: completed idempotent op returns its result; running is
+  // never reported as done; failed/cancelled genuinely retries as a NEW
+  // attempt row (history preserved), never returns the old failed scan.
+  let idempotencyKey = baseKey, attempt = 1, retryOfId: string | null = null;
+  for (;;) {
+    const existing = await prisma.healthScan.findUnique({ where: { idempotencyKey } });
+    if (!existing) break;
+    if (existing.status === "completed") return existing;
+    if (existing.status === "running" && existing.startedAt > new Date(Date.now() - 15 * 60_000)) {
+      const e = new Error("A health scan is already running for this project.") as Error & { code?: string }; e.code = "SCAN_IN_PROGRESS"; throw e;
+    }
+    if (existing.status === "running") // stale: recover, do not block forever
+      await prisma.healthScan.updateMany({ where: { id: existing.id, status: "running" },
+        data: { status: "failed", stage: "failed", activeKey: null, completedAt: new Date(), errorMessage: "Stale running scan recovered (worker presumed crashed)." } });
+    attempt = existing.attempt + 1; retryOfId = existing.id;
+    idempotencyKey = `${baseKey}:attempt:${attempt}`;
+  }
+  // Stale active scans for this project must not block new scans.
+  await prisma.healthScan.updateMany({ where: { projectId, status: "running", startedAt: { lte: new Date(Date.now() - 15 * 60_000) } },
+    data: { status: "failed", stage: "failed", activeKey: null, completedAt: new Date(), errorMessage: "Stale running scan recovered." } });
+  const usageKey = `usage:health:${idempotencyKey}`;
   if (project.workspaceId) {
-    const ent = await checkEntitlement(project.workspaceId, "health_scan");
+    const ent = await reserveUsage({ workspaceId: project.workspaceId, userId, projectId, kind: "health_scan", idempotencyKey: usageKey });
     if (!ent.allowed) { const e = new Error(ent.reason) as Error & { code?: string }; e.code = "ENTITLEMENT_LIMIT"; throw e; }
   }
-  const scan = await prisma.healthScan.create({
-    data: { projectId, revisionSha: project.commitHash, branch: project.defaultBranch, scanType, idempotencyKey,
-      status: "running", stage: "loading_index", requestedById: userId, scannerVersion: "2.0.0", ruleSetVersion: "2.0.0", scoringVersion: "2.0.0" },
-  });
+  let scan;
+  try {
+    // DB-level guard: per-project advisory lock inside the create
+    // transaction, so concurrent creators cannot both win. (A unique
+    // activeKey column made `prisma db push` abort on the existing
+    // HealthScan table during Vercel builds.)
+    scan = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`health-scan:${projectId}`}))`;
+      const active = await tx.healthScan.findFirst({ where: { activeKey: projectId, status: "running" } });
+      if (active) { const e = new Error("A health scan is already running for this project.") as Error & { code?: string }; e.code = "SCAN_IN_PROGRESS"; throw e; }
+      return tx.healthScan.create({
+        data: { projectId, revisionSha: project.commitHash, branch: project.defaultBranch, scanType, idempotencyKey,
+          activeKey: projectId, attempt, retryOfId,
+          status: "running", stage: "loading_index", requestedById: userId, scannerVersion: "2.0.0", ruleSetVersion: "2.0.0", scoringVersion: "2.0.0" },
+      });
+    });
+  } catch (err) {
+    await releaseUsage(usageKey).catch(() => null); // scan never started
+    if ((err as { code?: string })?.code === "P2002") {
+      const e = new Error("A health scan is already running for this project.") as Error & { code?: string }; e.code = "SCAN_IN_PROGRESS"; throw e;
+    }
+    throw err;
+  }
   const started = Date.now();
   try {
     const { files, symbols, edges, totalFiles, truncated } = await loadIndex(projectId);
@@ -64,9 +99,10 @@ export async function runHealthScan(projectId: string, userId: string, scanType 
     const ci = ciValues.length ? { total: ciValues.length,
       passed: ciValues.filter((c) => c === "success").length,
       failed: ciValues.filter((c) => c === "failure").length } : null;
-    const coverageRow = await prisma.coverageReport.findFirst({
-      where: { projectId, ...(project.commitHash ? { revisionSha: project.commitHash } : {}) },
-      orderBy: { createdAt: "desc" } }).catch(() => null);
+    // Coverage only from the exact pinned revision; unpinned = none.
+    const coverageRow = project.commitHash ? await prisma.coverageReport.findFirst({
+      where: { projectId, revisionSha: project.commitHash },
+      orderBy: { createdAt: "desc" } }) : null;
     const configFile = files.find((f) => /(^|\/)\.repolens\.ya?ml$/.test(f.path));
     const config = parseRepolensConfig(configFile?.content ?? null);
     const visibleFiles = config.excludePaths.length
@@ -81,7 +117,8 @@ export async function runHealthScan(projectId: string, userId: string, scanType 
       coverage: coverageRow ? { lineCoverage: coverageRow.lineCoverage, branchCoverage: coverageRow.branchCoverage, format: coverageRow.format } : null,
     }, osv);
     const previous = await prisma.healthScan.findFirst({ where: { projectId, status: "completed", id: { not: scan.id } },
-      orderBy: { startedAt: "desc" }, select: { id: true, revisionSha: true } });
+      orderBy: { startedAt: "desc" }, select: { id: true, revisionSha: true, status: true, partial: true, completeness: true } });
+    const baselineValid = isValidBaseline(previous, project.commitHash);
     const prevFindings = previous ? await prisma.healthFinding.findMany({ where: { scanId: previous.id },
       select: { findingKey: true, status: true, reviewedById: true, reviewedAt: true, reviewNote: true, firstDetectedAt: true } }) : [];
     const prevByKey = new Map(prevFindings.map((f) => [f.findingKey, f]));
@@ -115,7 +152,7 @@ export async function runHealthScan(projectId: string, userId: string, scanType 
       let conditions: GateConditions = DEFAULT_GATE;
       try { conditions = JSON.parse(gate.conditionsJson); } catch { /* keep default */ }
       const evaluation = gate.scope === "new_code"
-        ? evaluateNewCodeGate(conditions, result, previous ? new Set(prevByKey.keys()) : null)
+        ? evaluateNewCodeGate(conditions, result, previous ? new Set(prevByKey.keys()) : null, baselineValid && !partial)
         : partial ? { status: "insufficient_evidence", details: [{ condition: "completeness", passed: null, actual: "partial scan (truncated index)", threshold: "complete scan" }] }
         : evaluateGate(conditions, result);
       await prisma.qualityGateEvaluation.upsert({
@@ -129,17 +166,18 @@ export async function runHealthScan(projectId: string, userId: string, scanType 
     }
     const codeFiles = visibleFiles.filter((f) => /\.(ts|tsx|js|jsx|py|java|go|rb|php|cs|rs)$/i.test(f.path));
     const completed = await prisma.healthScan.update({ where: { id: scan.id }, data: {
-      status: "completed", stage: "completed", completedAt: new Date(), durationMs: Date.now() - started,
+      status: "completed", stage: "completed", activeKey: null, completedAt: new Date(), durationMs: Date.now() - started,
       overallScore: result.overallScore, completeness: result.completeness, partial,
       scannedFiles: files.length, totalFiles, truncatedJson: JSON.stringify(truncated),
       sourceCoverage: codeFiles.length ? Math.round((codeFiles.filter((f) => f.analysisStatus === "parsed").length / codeFiles.length) * 100) : 0,
       scoresJson: JSON.stringify(result.scores),
-      summaryJson: JSON.stringify({ ...result.summary, newFindings, resolvedFindings, configErrors: config.errors }),
+      summaryJson: JSON.stringify({ ...result.summary, newFindings, resolvedFindings, configErrors: config.errors, coverage: coverageRow ? { lineCoverage: coverageRow.lineCoverage, branchCoverage: coverageRow.branchCoverage, format: coverageRow.format, revisionSha: coverageRow.revisionSha } : null }),
     } });
-    if (project.workspaceId) await recordUsage({ workspaceId: project.workspaceId, userId, projectId, usageType: "health_scan", idempotencyKey: `usage:${scan.id}` }).catch(() => null);
+    if (project.workspaceId) await confirmUsage(usageKey); // accounting errors surface; retry is idempotent
     return completed;
   } catch (err) {
-    await prisma.healthScan.update({ where: { id: scan.id }, data: { status: "failed", stage: "failed", errorMessage: err instanceof Error ? err.message : "Scan failed", completedAt: new Date() } }).catch(() => null);
+    if (project.workspaceId) await releaseUsage(usageKey).catch(() => null); // failed scan never charged
+    await prisma.healthScan.update({ where: { id: scan.id }, data: { status: "failed", stage: "failed", activeKey: null, errorMessage: err instanceof Error ? err.message : "Scan failed", completedAt: new Date() } }).catch(() => null);
     throw err;
   }
 }

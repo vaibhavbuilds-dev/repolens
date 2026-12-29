@@ -15,7 +15,7 @@ export async function workspaceSeatLimit(workspaceId: string): Promise<{ plan: P
 }
 export async function usageThisPeriod(workspaceId: string, usageType: string): Promise<number> {
   const agg = await prisma.usageEvent.aggregate({
-    where: { workspaceId, usageType, periodKey: periodKey() }, _sum: { quantity: true },
+    where: { workspaceId, usageType, periodKey: periodKey(), status: { in: ["reserved", "recorded"] } }, _sum: { quantity: true },
   });
   return agg._sum.quantity ?? 0;
 }
@@ -46,4 +46,36 @@ export async function checkEntitlement(workspaceId: string, kind: "health_scan" 
   const limit = map[kind]; const used = await usageThisPeriod(workspaceId, kind);
   return { allowed: used < limit, plan, used, limit,
     reason: used < limit ? "" : `${plan.name} plan limit reached (${used}/${limit} this month). Upgrade for more capacity.` };
+}
+
+/** Atomic quota reservation: check + insert in one serializable transaction
+ *  so concurrent operations cannot both take the last unit. Confirm on
+ *  success, release on failure — failed work is never charged, retries with
+ *  the same idempotency key never double-charge. */
+export async function reserveUsage(args: { workspaceId: string; userId?: string; projectId?: string;
+  kind: "health_scan" | "verification" | "ai_review"; idempotencyKey: string }) {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.usageEvent.findUnique({ where: { idempotencyKey: args.idempotencyKey } });
+    if (existing && existing.status !== "released") return { allowed: true, event: existing, reason: "" };
+    const sub = await tx.subscription.findUnique({ where: { workspaceId: args.workspaceId } });
+    const plan = getPlan(effectivePlanKey(sub));
+    const limit = { health_scan: plan.limits.healthScansPerMonth, verification: plan.limits.verificationRunsPerMonth,
+      ai_review: plan.limits.aiReviewsPerMonth }[args.kind];
+    const agg = await tx.usageEvent.aggregate({ where: { workspaceId: args.workspaceId, usageType: args.kind,
+      periodKey: periodKey(), status: { in: ["reserved", "recorded"] } }, _sum: { quantity: true } });
+    const used = agg._sum.quantity ?? 0;
+    if (used >= limit) return { allowed: false, event: null,
+      reason: `${plan.name} plan limit reached (${used}/${limit} this month). Upgrade for more capacity.` };
+    const event = existing
+      ? await tx.usageEvent.update({ where: { id: existing.id }, data: { status: "reserved", periodKey: periodKey() } })
+      : await tx.usageEvent.create({ data: { workspaceId: args.workspaceId, userId: args.userId, projectId: args.projectId,
+          usageType: args.kind, idempotencyKey: args.idempotencyKey, periodKey: periodKey(), status: "reserved" } });
+    return { allowed: true, event, reason: "" };
+  }, { isolationLevel: "Serializable" });
+}
+export async function confirmUsage(idempotencyKey: string) {
+  await prisma.usageEvent.updateMany({ where: { idempotencyKey, status: "reserved" }, data: { status: "recorded" } });
+}
+export async function releaseUsage(idempotencyKey: string) {
+  await prisma.usageEvent.updateMany({ where: { idempotencyKey, status: "reserved" }, data: { status: "released" } });
 }

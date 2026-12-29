@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "crypto";
 import { prisma } from "@/lib/db";
 import { can, slugify, type Permission, type Role } from "./permissions";
+import { auditData } from "./audit";
+export { auditData };
 
 /** Create (or return) the user's personal workspace and adopt their existing
  *  projects into it. Additive and idempotent: projects keep userId, nothing
@@ -60,10 +62,11 @@ export async function sendInvitationEmail(email: string, link: string): Promise<
 }
 
 /** Durable audit trail for sensitive workspace actions. Never store tokens/secrets. */
+/** Audit failures are NOT swallowed: callers in transactions roll back with
+ *  the operation; standalone callers surface the error. */
 export async function auditWorkspace(workspaceId: string, actorId: string | null, action: string,
   targetType = "", targetId: string | null = null, metadata: Record<string, unknown> = {}) {
-  const safe = Object.fromEntries(Object.entries(metadata).filter(([k]) => !/token|secret|password|key/i.test(k)));
-  return prisma.workspaceAuditEvent.create({ data: { workspaceId, actorId, action, targetType, targetId, metadataJson: JSON.stringify(safe) } }).catch(() => null);
+  return prisma.workspaceAuditEvent.create({ data: auditData(workspaceId, actorId, action, targetType, targetId, metadata) });
 }
 /** Resolve which workspace a new import belongs to. Defaults to personal;
  *  an explicit workspace requires active membership with project:create. */
