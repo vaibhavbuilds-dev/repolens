@@ -272,11 +272,9 @@ export function AskView({
           <div className="mx-4 mt-4 flex items-start gap-2.5 rounded-3xl bg-amber-500/10 px-5 py-4 text-xs leading-5 text-amber-800 dark:text-amber-300 sm:mx-6">
             <Info className="mt-0.5 h-4 w-4 shrink-0" />
             <p>
-              <strong>No AI provider configured:</strong> RepoLens runs in{" "}
-              <strong>Deterministic Static Retrieval</strong> mode and returns verified matching source files &amp; line ranges. To enable natural-language AI synthesis, set{" "}
-              <code className="font-mono">OPENAI_API_KEY</code>,{" "}
-              <code className="font-mono">ANTHROPIC_API_KEY</code>, or{" "}
-              <code className="font-mono">GEMINI_API_KEY</code> in <code className="font-mono">.env</code>.
+              <strong>No AI key saved yet:</strong> RepoLens runs in{" "}
+              <strong>Deterministic Static Retrieval</strong> mode and returns verified matching source files &amp; line ranges. To enable AI answers, add your own free Gemini API key under{" "}
+              <strong>AI key (Settings)</strong> in the sidebar — your quota, nobody else&apos;s.
             </p>
           </div>
         )}

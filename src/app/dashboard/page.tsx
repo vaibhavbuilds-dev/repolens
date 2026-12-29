@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { getAIProviderStatus } from "@/lib/ai/provider";
+import { resolveUserAIStatus } from "@/lib/ai/byok";
 import { LandingClient } from "@/components/LandingClient";
 import { projectAccessWhere } from "@/lib/authz";
 import { ensurePersonalWorkspace } from "@/lib/workspace/service";
@@ -31,7 +31,7 @@ export default async function DashboardPage() {
   });
 
   const demo = projects.find((p) => p.sourceType === "DEMO" && p.analysisStatus === "completed");
-  const aiStatus = getAIProviderStatus();
+  const aiStatus = await resolveUserAIStatus(session.user.id);
 
   return (
     <LandingClient
