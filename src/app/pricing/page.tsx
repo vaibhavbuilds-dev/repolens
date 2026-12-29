@@ -1,4 +1,5 @@
 import { getPlans, stripeConfigured } from "@/lib/billing/plans";
+import Link from "next/link";
 export const dynamic = "force-dynamic";
 export default function PricingPage() {
   const plans = getPlans();
@@ -17,7 +18,7 @@ export default function PricingPage() {
           <li>{p.limits.advancedQualityGates ? "Advanced quality gates" : "Basic quality gate"}</li>
           <li>{p.limits.reportExport ? "Report export" : "No report export"}</li>
         </ul>
-        <a href="/workspaces" style={{ fontWeight: 600 }}>{p.key === "free" ? "Start free" : "Upgrade from your workspace"}</a>
+        <Link href="/workspaces" style={{ fontWeight: 600 }}>{p.key === "free" ? "Start free" : "Upgrade from your workspace"}</Link>
       </section>)}
     </div>
     <p style={{ opacity: 0.7, marginTop: 16 }}>When a limit is reached, RepoLens explains which limit and preserves your data — nothing is deleted on downgrade. No surprise overage charges.</p>

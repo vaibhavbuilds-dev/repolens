@@ -54,7 +54,7 @@ export default function HealthView({ projectId }: { projectId: string }) {
         <>
           <section aria-label="Health summary" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, margin: "20px 0" }}>
             <div style={card}><div style={label}>Overall</div><div style={big}>{scan.overallScore ?? "—"}</div><div style={sub}>completeness {scan.completeness}%</div></div>
-            {Object.entries(scores).map(([dim, v]: [string, any]) => (
+            {Object.entries(scores as Record<string, { score: number | null; state: string; completeness: number }>).map(([dim, v]) => (
               <div key={dim} style={card}><div style={label}>{dim.replace("_", " ")}</div>
                 <div style={big}>{v.score ?? "n/a"}</div><div style={sub}>{v.state.replace("_", " ")} · {v.completeness}% measured</div></div>
             ))}
@@ -91,7 +91,7 @@ export default function HealthView({ projectId }: { projectId: string }) {
           </section>}
           {tab === "Quality Gates" && <section style={{ marginTop: 16 }}>
             {scan.gateEvaluations.map((g) => <div key={g.id} style={card}><strong>{g.gate.name}: {g.status}</strong>
-              <ul>{(JSON.parse(g.detailsJson || "[]") as any[]).map((d, i) => <li key={i}>{d.condition}: actual {String(d.actual)} vs threshold {String(d.threshold)} — {d.passed === null ? "insufficient evidence" : d.passed ? "passed" : "failed"}</li>)}</ul></div>)}
+              <ul>{(JSON.parse(g.detailsJson || "[]") as { condition: string; actual: unknown; threshold: unknown; passed: boolean | null }[]).map((d, i) => <li key={i}>{d.condition}: actual {String(d.actual)} vs threshold {String(d.threshold)} — {d.passed === null ? "insufficient evidence" : d.passed ? "passed" : "failed"}</li>)}</ul></div>)}
           </section>}
           {tab === "Scan History" && <section style={{ marginTop: 16 }}>
             <table style={table}><thead><tr><th>Started</th><th>Status</th><th>Overall</th><th>Revision</th></tr></thead>

@@ -1,9 +1,13 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+type Member = { id: string; role: string; createdAt: string; user: { name: string | null; email: string | null; githubLogin: string } };
+type Invite = { id: string; email: string; role: string; expiresAt: string };
+type Billing = { stripeConfigured: boolean; plan: string; limits: Record<string, number>; subscription: { status: string } | null; invoices: { id: string; status: string; amountPaid: number; currency: string; hostedInvoiceUrl: string | null }[]; usage: Record<string, number>; seatsUsed: number; projects: number; plans: { key: string; name: string; perSeat: boolean; limits: Record<string, number>; displayPrice: { monthly: string | null }; purchasable: { monthly: boolean } }[] };
 export default function WorkspaceDetailView({ workspaceId }: { workspaceId: string }) {
-  const [members, setMembers] = useState<any[]>([]);
-  const [invitations, setInvitations] = useState<any[]>([]);
-  const [billing, setBilling] = useState<any>(null);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [invitations, setInvitations] = useState<Invite[]>([]);
+  const [billing, setBilling] = useState<Billing | null>(null);
   const [email, setEmail] = useState(""); const [role, setRole] = useState("viewer");
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +49,7 @@ export default function WorkspaceDetailView({ workspaceId }: { workspaceId: stri
     else setError(data?.error?.message ?? "Billing portal unavailable.");
   }
   return <main style={{ maxWidth: 1000, margin: "0 auto", padding: 24 }}>
-    <a href="/workspaces">← All workspaces</a>
+    <Link href="/workspaces">← All workspaces</Link>
     <h1 style={{ fontSize: 28, fontWeight: 700, marginTop: 8 }}>Team &amp; Billing</h1>
     {error && <p role="alert" style={{ color: "#f87171" }}>{error}</p>}
     {message && <p style={{ color: "#4ade80" }}>{message}</p>}
@@ -75,7 +79,7 @@ export default function WorkspaceDetailView({ workspaceId }: { workspaceId: stri
         <p style={{ opacity: 0.85 }}>Usage this month — health scans {billing.usage.health_scan}/{billing.limits.healthScansPerMonth} · verifications {billing.usage.verification}/{billing.limits.verificationRunsPerMonth} · AI reviews {billing.usage.ai_review}/{billing.limits.aiReviewsPerMonth}</p>
         {!billing.stripeConfigured && <p style={{ color: "#facc15" }}>Billing is not configured yet — the owner must add Stripe keys and price IDs (docs/STRIPE_SETUP.md). No charges can be made until then; all free features keep working.</p>}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12, marginTop: 12 }}>
-          {billing.plans.map((p: any) => <div key={p.key} style={card}>
+          {billing.plans.map((p) => <div key={p.key} style={card}>
             <strong>{p.name}</strong>{p.perSeat ? " (per seat)" : ""}
             <div style={{ opacity: 0.8 }}>{p.displayPrice.monthly ?? "Price not configured"}{p.displayPrice.monthly && p.key !== "free" ? " / month" : ""}</div>
             <div style={{ opacity: 0.7, fontSize: 13 }}>{p.limits.repositories} repositories · {p.limits.members} members · {p.limits.healthScansPerMonth} health scans/mo</div>
@@ -85,7 +89,7 @@ export default function WorkspaceDetailView({ workspaceId }: { workspaceId: stri
         </div>
         <button onClick={portal} style={{ ...primary, marginTop: 14 }}>Manage billing (Stripe portal)</button>
         {billing.invoices.length > 0 && <><h3 style={{ fontWeight: 700, marginTop: 16 }}>Invoices</h3>
-          {billing.invoices.map((inv: any) => <p key={inv.id}>{inv.status} · {(inv.amountPaid / 100).toFixed(2)} {inv.currency.toUpperCase()} {inv.hostedInvoiceUrl && <a href={inv.hostedInvoiceUrl}>view</a>}</p>)}</>}
+          {billing.invoices.map((inv) => <p key={inv.id}>{inv.status} · {(inv.amountPaid / 100).toFixed(2)} {inv.currency.toUpperCase()} {inv.hostedInvoiceUrl && <a href={inv.hostedInvoiceUrl}>view</a>}</p>)}</>}
       </>}
     </section>
   </main>;
