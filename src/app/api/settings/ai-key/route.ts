@@ -11,7 +11,7 @@ import {
   testGeminiKey,
 } from "@/lib/ai/byok";
 
-const schema = z.object({ apiKey: z.string().min(20).max(200) });
+const schema = z.object({ apiKey: z.string().trim().min(20).max(300) });
 
 function unauthorized() {
   return NextResponse.json({ error: { code: "AUTH_REQUIRED", message: "Sign in first." } }, { status: 401 });
