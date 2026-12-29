@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getAIProviderStatus } from "@/lib/ai/provider";
 import { LandingClient } from "@/components/LandingClient";
+import { projectAccessWhere } from "@/lib/authz";
+import { ensurePersonalWorkspace } from "@/lib/workspace/service";
 
 export const dynamic = "force-dynamic";
 
@@ -10,8 +12,9 @@ export default async function DashboardPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
+  await ensurePersonalWorkspace(session.user.id, session.user.name ?? session.user.githubLogin).catch(() => null);
   const projects = await prisma.project.findMany({
-    where: { userId: session.user.id },
+    where: projectAccessWhere(session.user.id),
     orderBy: [{ updatedAt: "desc" }],
     take: 12,
     select: {

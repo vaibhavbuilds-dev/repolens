@@ -366,6 +366,20 @@ export function DashboardShell({
           <span>Verify change</span>
         </Link>
         <Link
+          href={`/projects/${projectId}/health`}
+          className="flex w-full items-center gap-2.5 rounded-full px-4 py-2.5 text-left text-[13px] font-semibold text-blue-600 transition-colors hover:bg-blue-600/10 dark:text-blue-400"
+        >
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          <span>Codebase Health</span>
+        </Link>
+        <Link
+          href={`/workspaces`}
+          className="flex w-full items-center gap-2.5 rounded-full px-4 py-2.5 text-left text-[13px] font-semibold text-blue-600 transition-colors hover:bg-blue-600/10 dark:text-blue-400"
+        >
+          <BrainCircuit className="h-4 w-4 shrink-0" />
+          <span>Team &amp; Billing</span>
+        </Link>
+        <Link
           href={`/projects/${projectId}/engineering-memory`}
           className="flex w-full items-center gap-2.5 rounded-full px-4 py-2.5 text-left text-[13px] font-semibold text-blue-600 transition-colors hover:bg-blue-600/10 dark:text-blue-400"
         >

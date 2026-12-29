@@ -43,8 +43,8 @@ describe("project authentication and ownership", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.response.status).toBe(404);
     expect(findFirstMock).toHaveBeenCalledWith({
-      where: { id: "project-b", userId: "user-a" },
-      select: { id: true },
+      where: { id: "project-b" },
+      select: { userId: true, workspaceId: true },
     });
   });
 
@@ -52,13 +52,14 @@ describe("project authentication and ownership", () => {
     authMock.mockResolvedValue({
       user: { id: "user-a", githubLogin: "alice" },
     });
-    findFirstMock.mockResolvedValue({ id: "project-a" });
+    findFirstMock.mockResolvedValue({ userId: "user-a", workspaceId: null });
 
     const result = await requireProjectAccess("project-a");
 
     expect(result).toEqual({
       ok: true,
       user: { id: "user-a", githubLogin: "alice" },
+      role: "owner",
     });
   });
 

@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
+import { projectAccessWhere } from "@/lib/authz";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { notFound, redirect } from "next/navigation";
 
@@ -15,7 +16,7 @@ export default async function ProjectDashboardPage({
 
   const { id } = await params;
   const project = await prisma.project.findFirst({
-    where: { id, userId: session.user.id },
+    where: { id, ...projectAccessWhere(session.user.id) },
     select: { id: true },
   });
   if (!project) notFound();
