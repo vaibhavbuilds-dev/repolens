@@ -572,7 +572,7 @@ model HealthScan {
   status String @default("running") // running | completed | failed | cancelled
   stage String @default("queued")
   idempotencyKey String @unique
-  activeKey String? @unique // projectId while running; DB-level concurrency guard
+  activeKey String? // projectId while running; guarded by advisory lock (unique col breaks db push on existing table)
   attempt Int @default(1)
   retryOfId String?
   sourceCoverage Int @default(0)
@@ -598,6 +598,7 @@ model HealthScan {
   gateEvaluations QualityGateEvaluation[]
   @@index([projectId, startedAt])
   @@index([projectId, status])
+  @@index([activeKey])
 }
 model HealthMetric {
   id String @id @default(cuid())

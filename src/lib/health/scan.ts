@@ -64,13 +64,22 @@ export async function runHealthScan(projectId: string, userId: string, scanType 
   }
   let scan;
   try {
-    // activeKey unique = DB-level guard; concurrent creators cannot both win.
-    scan = await prisma.healthScan.create({
-      data: { projectId, revisionSha: project.commitHash, branch: project.defaultBranch, scanType, idempotencyKey,
-        activeKey: projectId, attempt, retryOfId,
-        status: "running", stage: "loading_index", requestedById: userId, scannerVersion: "2.0.0", ruleSetVersion: "2.0.0", scoringVersion: "2.0.0" },
+    // DB-level guard: per-project advisory lock inside the create
+    // transaction, so concurrent creators cannot both win. (A unique
+    // activeKey column made `prisma db push` abort on the existing
+    // HealthScan table during Vercel builds.)
+    scan = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`health-scan:${projectId}`}))`;
+      const active = await tx.healthScan.findFirst({ where: { activeKey: projectId, status: "running" } });
+      if (active) { const e = new Error("A health scan is already running for this project.") as Error & { code?: string }; e.code = "SCAN_IN_PROGRESS"; throw e; }
+      return tx.healthScan.create({
+        data: { projectId, revisionSha: project.commitHash, branch: project.defaultBranch, scanType, idempotencyKey,
+          activeKey: projectId, attempt, retryOfId,
+          status: "running", stage: "loading_index", requestedById: userId, scannerVersion: "2.0.0", ruleSetVersion: "2.0.0", scoringVersion: "2.0.0" },
+      });
     });
   } catch (err) {
+    await releaseUsage(usageKey).catch(() => null); // scan never started
     if ((err as { code?: string })?.code === "P2002") {
       const e = new Error("A health scan is already running for this project.") as Error & { code?: string }; e.code = "SCAN_IN_PROGRESS"; throw e;
     }

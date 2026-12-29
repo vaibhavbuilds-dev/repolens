@@ -6,8 +6,10 @@ Branch `muse/final-production-wrapup` (workflow branch naming; the prompt's
 ## Fixed
 - Health scan state machine: completed idempotent scans return their result;
   running scans are never reported done; failed/cancelled scans retry as a
-  new attempt row with history preserved; `activeKey` unique column is the
-  DB-level concurrency guard; stale running scans are recovered.
+  new attempt row with history preserved; a per-project advisory lock in
+  the create transaction is the DB-level concurrency guard (a unique
+  `activeKey` column made `prisma db push` abort on the existing table
+  during Vercel builds); stale running scans are recovered.
 - Scheduled worker only marks a job succeeded when the linked scan is
   confirmed completed, and only while it still owns the lease.
 - Invitation acceptance is one serializable transaction: verified-email
