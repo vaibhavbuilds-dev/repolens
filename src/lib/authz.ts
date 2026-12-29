@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
+import { getProjectRole, projectAccessWhere } from "@/lib/workspace/service";
+import { can, type Permission } from "@/lib/workspace/permissions";
+export { projectAccessWhere };
 
 export async function getAuthenticatedUser() {
   const session = await auth();
@@ -12,7 +15,7 @@ export async function getAuthenticatedUser() {
   };
 }
 
-export async function requireProjectAccess(projectId: string) {
+export async function requireProjectAccess(projectId: string, permission: Permission = "project:read") {
   const user = await getAuthenticatedUser();
   if (!user) {
     return {
@@ -31,10 +34,8 @@ export async function requireProjectAccess(projectId: string) {
     };
   }
 
-  const ownedProject = await prisma.project.findFirst({
-    where: { id: projectId, userId: user.id },
-    select: { id: true },
-  });
+  const role = await getProjectRole(projectId, user.id);
+  const ownedProject = role && can(role, permission) ? { id: projectId } : null;
 
   if (!ownedProject) {
     return {
@@ -53,7 +54,7 @@ export async function requireProjectAccess(projectId: string) {
     };
   }
 
-  return { ok: true as const, user };
+  return { ok: true as const, user, role };
 }
 
 export function authenticationRequiredResponse() {

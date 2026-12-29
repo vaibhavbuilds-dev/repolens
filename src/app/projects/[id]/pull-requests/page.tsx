@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
+import { projectAccessWhere } from "@/lib/authz";
 import { notFound, redirect } from "next/navigation";
 import { PullRequestImpactView } from "@/components/dashboard/PullRequestImpactView";
 
@@ -9,7 +10,7 @@ export default async function PullRequestImpactPage({ params }: { params: Promis
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
   const { id } = await params;
-  const project = await prisma.project.findFirst({ where: { id, userId: session.user.id }, select: { id: true } });
+  const project = await prisma.project.findFirst({ where: { id, ...projectAccessWhere(session.user.id) }, select: { id: true } });
   if (!project) notFound();
   return <PullRequestImpactView projectId={id} />;
 }
