@@ -4,9 +4,10 @@ type Scan = {
   id: string; status: string; overallScore: number | null; completeness: number; startedAt: string;
   revisionSha: string | null; scoresJson: string; summaryJson: string;
   metrics: { dimension: string; name: string; value: number | null; unit: string; state: string; method: string }[];
-  findings: { id: string; category: string; severity: string; confidence: string; title: string; description: string; filePath: string | null; startLine: number | null; remediation: string; effortEstimate: string }[];
+  findings: { id: string; status?: string; category: string; severity: string; confidence: string; title: string; description: string; filePath: string | null; startLine: number | null; remediation: string; effortEstimate: string }[];
   dependencies: { id: string; ecosystem: string; packageName: string; resolvedVersion: string | null; advisoryStatus: string; vulnerabilityIdsJson: string; manifestPath: string }[];
-  gateEvaluations: { id: string; status: string; detailsJson: string; gate: { name: string } }[];
+  partial?: boolean; scannedFiles?: number; totalFiles?: number;
+  gateEvaluations: { id: string; status: string; detailsJson: string; baselineRevision?: string | null; gate: { id: string; name: string; scope: string; enabled: boolean } }[];
 };
 const TABS = ["Overview","Issues","Security","Dependencies","Maintainability","Architecture","Testing","Technical Debt","Trends","Quality Gates","Scan History"] as const;
 const SEV_COLOR: Record<string, string> = { critical: "#f87171", high: "#fb923c", medium: "#facc15", low: "#60a5fa", info: "#9ca3af" };
@@ -28,10 +29,29 @@ export default function HealthView({ projectId }: { projectId: string }) {
   const summary = useMemo(() => { try { return JSON.parse(scan?.summaryJson ?? "{}"); } catch { return {}; } }, [scan]);
   async function runScan() {
     setRunning(true); setError(null);
-    const res = await fetch(`/api/projects/${projectId}/health/scans`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) setError(data?.error?.message ?? "Scan failed.");
-    await load(); setRunning(false);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/health/scans`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) setError(data?.error?.message ?? "Scan failed.");
+    } catch { setError("Network error while scanning. The scan may still be running — reload to check."); }
+    finally { await load().catch(() => null); setRunning(false); }
+  }
+  async function findingAction(findingId: string, status: string) {
+    const res = await fetch(`/api/projects/${projectId}/health/findings/${findingId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status }) });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); setError(d?.error?.message ?? "Could not update finding."); }
+    await load();
+  }
+  const [gateName, setGateName] = useState(""); const [gateScope, setGateScope] = useState("overall");
+  async function createGate() {
+    const res = await fetch(`/api/projects/${projectId}/health/quality-gates`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: gateName || "Quality gate", scope: gateScope, conditions: { maxCritical: 0, maxHigh: 5 } }) });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); setError(d?.error?.message ?? "Could not create gate."); }
+    setGateName(""); await load();
+  }
+  async function gateAction(gateId: string, body: object, method = "PATCH") {
+    const res = await fetch(`/api/projects/${projectId}/health/quality-gates`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify({ gateId, ...body }) });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); setError(d?.error?.message ?? "Gate update failed."); }
+    await load();
   }
   const findings = (scan?.findings ?? []).filter((f) =>
     (severity === "all" || f.severity === severity) &&
@@ -50,6 +70,7 @@ export default function HealthView({ projectId }: { projectId: string }) {
         </button>
       </header>
       {error && <p role="alert" style={{ color: "#f87171", marginTop: 12 }}>{error}</p>}
+      {scan?.partial && <p role="alert" style={{ color: "#facc15", marginTop: 8 }}>Partial scan: {scan.scannedFiles}/{scan.totalFiles} files scanned (index truncated). Scores and gates treat this as incomplete evidence.</p>}
       {scan && (
         <>
           <section aria-label="Health summary" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, margin: "20px 0" }}>
@@ -74,9 +95,9 @@ export default function HealthView({ projectId }: { projectId: string }) {
           {tab === "Overview" && <section style={{ marginTop: 16 }}>
             <p>{summary.findings ?? 0} findings · {summary.critical ?? 0} critical · {summary.high ?? 0} high · {summary.cycles ?? 0} circular dependencies · vulnerable dependencies: {summary.vulnerableDependencies === null ? "unknown (provider unavailable)" : summary.vulnerableDependencies ?? 0} · coverage: unavailable (no coverage report)</p>
             <p style={{ opacity: 0.8 }}>New since last scan: {summary.newFindings ?? "—"} · Resolved: {summary.resolvedFindings ?? "—"}. Fix critical/high first, then dependency and architecture hotspots.</p>
-            <FindingList findings={findings.slice(0, 10)} />
+            <FindingList findings={findings.slice(0, 10)} onAction={findingAction} />
           </section>}
-          {(tab === "Issues" || tab === "Security" || tab === "Maintainability" || tab === "Architecture" || tab === "Technical Debt") && <FindingList findings={findings} />}
+          {(tab === "Issues" || tab === "Security" || tab === "Maintainability" || tab === "Architecture" || tab === "Technical Debt") && <FindingList findings={findings} onAction={findingAction} />}
           {tab === "Dependencies" && <section style={{ marginTop: 16 }}>
             {scan.dependencies.length === 0 ? <p>No supported package manifest found in the index.</p> :
             <table style={table}><thead><tr><th>Package</th><th>Ecosystem</th><th>Version</th><th>Advisory</th><th>Manifest</th></tr></thead>
@@ -90,7 +111,19 @@ export default function HealthView({ projectId }: { projectId: string }) {
             <tbody>{[...scans].reverse().map((s) => <tr key={s.id}><td>{new Date(s.startedAt).toLocaleString()}</td><td>{s.overallScore ?? "n/a"}</td><td>{s.completeness}%</td><td>{s.revisionSha?.slice(0, 8) ?? "unpinned"}</td></tr>)}</tbody></table>}
           </section>}
           {tab === "Quality Gates" && <section style={{ marginTop: 16 }}>
-            {scan.gateEvaluations.map((g) => <div key={g.id} style={card}><strong>{g.gate.name}: {g.status}</strong>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+              <input aria-label="Gate name" placeholder="New gate name" value={gateName} onChange={(e) => setGateName(e.target.value)} style={input} />
+              <select aria-label="Gate scope" value={gateScope} onChange={(e) => setGateScope(e.target.value)} style={input}>
+                <option value="overall">Overall code</option><option value="new_code">New code (vs previous scan)</option>
+              </select>
+              <button onClick={createGate} style={{ background: "#2563eb", color: "#fff", padding: "9px 16px", borderRadius: 999, fontWeight: 600 }}>Create gate</button>
+            </div>
+            {scan.gateEvaluations.map((g) => <div key={g.id} style={card}><strong>{g.gate.name} ({g.gate.scope}): {g.status}</strong>
+              {g.gate.scope === "new_code" && <span style={{ opacity: 0.75 }}> · baseline {g.baselineRevision?.slice(0, 8) ?? "none — insufficient evidence"}</span>}
+              <span style={{ marginLeft: 10 }}>
+                <button onClick={() => gateAction(g.gate.id, { enabled: !g.gate.enabled })}>{g.gate.enabled ? "Disable" : "Enable"}</button>{" "}
+                <button onClick={() => { if (confirm("Delete this gate?")) gateAction(g.gate.id, {}, "DELETE"); }}>Delete</button>
+              </span>
               <ul>{(JSON.parse(g.detailsJson || "[]") as { condition: string; actual: unknown; threshold: unknown; passed: boolean | null }[]).map((d, i) => <li key={i}>{d.condition}: actual {String(d.actual)} vs threshold {String(d.threshold)} — {d.passed === null ? "insufficient evidence" : d.passed ? "passed" : "failed"}</li>)}</ul></div>)}
           </section>}
           {tab === "Scan History" && <section style={{ marginTop: 16 }}>
@@ -102,7 +135,7 @@ export default function HealthView({ projectId }: { projectId: string }) {
     </main>
   );
 }
-function FindingList({ findings }: { findings: Scan["findings"] }) {
+function FindingList({ findings, onAction }: { findings: Scan["findings"]; onAction?: (id: string, status: string) => void }) {
   if (!findings.length) return <p style={{ marginTop: 16 }}>No findings in this view.</p>;
   return <div style={{ display: "grid", gap: 10, marginTop: 16 }}>{findings.map((f) => (
     <article key={f.id} style={card}>
@@ -112,7 +145,10 @@ function FindingList({ findings }: { findings: Scan["findings"] }) {
         <strong>{f.title}</strong>
       </div>
       <p style={{ opacity: 0.85, margin: "6px 0" }}>{f.description}</p>
-      <p style={{ opacity: 0.7, fontSize: 13 }}>{f.filePath ? `${f.filePath}${f.startLine ? `:${f.startLine}` : ""}` : "repository-wide"} · Fix: {f.remediation} {f.effortEstimate ? `· ${f.effortEstimate}` : ""}</p>
+      <p style={{ opacity: 0.7, fontSize: 13 }}>{f.filePath ? `${f.filePath}${f.startLine ? `:${f.startLine}` : ""}` : "repository-wide"} · Fix: {f.remediation} {f.effortEstimate ? `· ${f.effortEstimate}` : ""} · status: {f.status ?? "open"}</p>
+      {onAction && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {["accepted", "dismissed", "fixed", "reopened"].map((st) => <button key={st} onClick={() => onAction(f.id, st)} style={{ padding: "4px 10px", borderRadius: 999, border: "1px solid rgba(128,128,128,.4)", background: "transparent", color: "inherit", fontSize: 12 }}>{st}</button>)}
+      </div>}
     </article>))}</div>;
 }
 function MetricList({ metrics, note }: { metrics: Scan["metrics"]; note: string }) {

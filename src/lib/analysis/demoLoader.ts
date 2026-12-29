@@ -45,6 +45,7 @@ export async function ensureDemoProject(forceReanalyze = false, userId?: string)
       data: {
         slug,
         userId: userId ?? null,
+        workspaceId: userId ? (await (await import("@/lib/workspace/service")).ensurePersonalWorkspace(userId).catch(() => null))?.id ?? null : null,
         name: "TaskPulse (Demo)",
         sourceType: "DEMO",
         repoUrl: null,

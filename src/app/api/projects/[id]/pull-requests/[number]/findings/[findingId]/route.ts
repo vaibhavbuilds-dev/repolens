@@ -11,7 +11,7 @@ export async function PATCH(
 ) {
   try {
     const { id, number: rawNumber, findingId } = await context.params;
-    const access = await requireProjectAccess(id);
+    const access = await requireProjectAccess(id, "analysis:run");
     if (!access.ok) return access.response;
     const number = Number(rawNumber);
     if (!Number.isSafeInteger(number) || number <= 0) {

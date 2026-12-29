@@ -13,6 +13,9 @@ export interface HealthInput {
   files: HealthFile[]; symbols: HealthSymbol[]; edges: HealthEdge[];
   docIssues?: unknown[]; ci?: { total: number; passed: number; failed: number } | null;
   revisionSha?: string | null;
+  coverage?: { lineCoverage: number | null; branchCoverage: number | null; format: string } | null;
+  truncated?: { files: number; symbols: number; dependencies: number } | null;
+  config?: RepolensConfig | null;
 }
 export interface Finding {
   findingKey: string; category: string; severity: "critical"|"high"|"medium"|"low"|"info";
@@ -31,9 +34,17 @@ export const DIMENSIONS = ["maintainability","reliability","security","dependenc
 const CODE_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs|py|java|go|rb|php|cs|cpp|c|rs)$/i;
 const TEST_RE = /(^|\/)(tests?|__tests__|spec)(\/|$)|\.(test|spec)\.[a-z]+$|Test\.java$|_test\.py$/i;
 
+export function stripCommentsAndStrings(content: string): string {
+  return content
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/\/\/[^\n]*/g, " ")
+    .replace(/#[^\n]*/g, " ")
+    .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, '""');
+}
 export function cyclomaticApprox(content: string): number {
-  // Documented approximation: 1 + branch keywords/operators. Not a full CFG.
-  const m = content.match(/\b(if|else if|for|while|case|catch)\b|&&|\|\||\?[^:.]/g);
+  // Documented approximation: 1 + branch keywords/operators, comments and
+  // string literals stripped first. Not a full CFG.
+  const m = stripCommentsAndStrings(content).match(/\b(if|else if|for|while|case|catch)\b|&&|\|\||\?[^:.]/g);
   return 1 + (m ? m.length : 0);
 }
 export function nestingDepth(content: string): number {
@@ -73,7 +84,11 @@ export function parseManifests(files: HealthFile[]): DepRecord[] {
         const pkg = JSON.parse(content) as Record<string, Record<string, string>>;
         for (const section of ["dependencies", "devDependencies"]) {
           for (const [name, version] of Object.entries(pkg[section] ?? {})) {
-            push({ ecosystem: "npm", packageName: name, declaredVersion: String(version), resolvedVersion: String(version).replace(/^[\^~>=<\s]+/, ""), manifestPath: f.path });
+            const declared = String(version);
+            // A range (^4.17.20) is NOT a resolved version. Only an exact pin resolves here;
+            // lockfiles below fill in the real resolved version.
+            const exact = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(declared.trim());
+            push({ ecosystem: "npm", packageName: name, declaredVersion: declared, resolvedVersion: exact ? declared.trim() : null, manifestPath: f.path });
           }
         }
       } catch { /* invalid manifest reported by docs/config checks */ }
@@ -93,10 +108,37 @@ export function parseManifests(files: HealthFile[]): DepRecord[] {
     } else if (base === "go.mod") {
       for (const m of content.matchAll(/^\s*([\w./\-]+)\s+v([0-9][^\s]*)/gm)) push({ ecosystem: "Go", packageName: m[1], declaredVersion: m[2], resolvedVersion: m[2], manifestPath: f.path });
     } else if (base === "Cargo.toml") {
-      for (const m of content.matchAll(/^([A-Za-z0-9_\-]+)\s*=\s*"[~^>=<]*([0-9][^"]*)"/gm)) push({ ecosystem: "crates.io", packageName: m[1], declaredVersion: m[2], resolvedVersion: m[2], manifestPath: f.path });
+      for (const m of content.matchAll(/^([A-Za-z0-9_\-]+)\s*=\s*"[~^>=<]*([0-9][^"]*)"/gm)) push({ ecosystem: "crates.io", packageName: m[1], declaredVersion: m[2], resolvedVersion: null, manifestPath: f.path });
     } else if (base.endsWith(".csproj")) {
-      for (const m of content.matchAll(/PackageReference\s+Include="([^"]+)"\s+Version="([^"]+)"/g)) push({ ecosystem: "NuGet", packageName: m[1], declaredVersion: m[2], resolvedVersion: m[2], manifestPath: f.path });
+      for (const m of content.matchAll(/PackageReference\s+Include="([^"]+)"\s+Version="([^"]+)"/g)) push({ ecosystem: "NuGet", packageName: m[1], declaredVersion: m[2], resolvedVersion: /^[0-9]/.test(m[2]) && !/[*\[\]()]/ .test(m[2]) ? m[2] : null, manifestPath: f.path });
     }
+  }
+  // Lockfiles provide the real resolved versions (package-lock.json, yarn.lock,
+  // pnpm-lock.yaml, poetry.lock, Cargo.lock). Declared ranges stay unresolved
+  // without lockfile evidence and are never reported vulnerability-free.
+  const lockResolved = new Map<string, string>();
+  for (const f of files) {
+    const base = f.path.split("/").pop() ?? ""; const content = f.content ?? ""; if (!content) continue;
+    if (base === "package-lock.json") {
+      try {
+        const lock = JSON.parse(content) as { packages?: Record<string, { version?: string }>; dependencies?: Record<string, { version?: string }> };
+        for (const [path, info] of Object.entries(lock.packages ?? {})) {
+          const name = path.split("node_modules/").pop(); if (name && info.version) lockResolved.set(`npm:${name}`, info.version);
+        }
+        for (const [name, info] of Object.entries(lock.dependencies ?? {})) if (info.version) lockResolved.set(`npm:${name}`, info.version);
+      } catch { /* malformed lockfile: versions stay unresolved */ }
+    } else if (base === "yarn.lock") {
+      for (const m of content.matchAll(/^"?(@?[A-Za-z0-9_./-]+)@[^"\n]*"?:\n\s+version[: ]+"?([0-9][^"\s]*)/gm)) lockResolved.set(`npm:${m[1]}`, m[2]);
+    } else if (base === "pnpm-lock.yaml") {
+      for (const m of content.matchAll(/^\s{2}\/?(@?[A-Za-z0-9_./-]+)@([0-9][^:\s(]*)/gm)) lockResolved.set(`npm:${m[1]}`, m[2]);
+    } else if (base === "poetry.lock" || base === "Cargo.lock") {
+      const eco = base === "poetry.lock" ? "PyPI" : "crates.io";
+      for (const m of content.matchAll(/\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"/g)) lockResolved.set(`${eco}:${m[1]}`, m[2]);
+    }
+  }
+  for (const d of deps) {
+    const locked = lockResolved.get(`${d.ecosystem}:${d.packageName}`);
+    if (locked) d.resolvedVersion = locked;
   }
   // Dedupe by ecosystem+package+manifest, keep first.
   const seen = new Set<string>(); return deps.filter((d) => { const k = `${d.ecosystem}:${d.packageName}:${d.manifestPath}`; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -212,7 +254,9 @@ export function analyzeHealth(input: HealthInput, osvResults?: Parameters<typeof
   metric("testing", "test_to_source_ratio", codeFiles.length ? Math.round((discoveredTests / codeFiles.length) * 100) : null, "%", codeFiles.length ? "measured" : "not_available", "test files / source files");
   metric("testing", "ci_checks_total", input.ci ? input.ci.total : null, "checks", input.ci ? "measured" : "not_available", "GitHub CI evidence from verification runs", "GitHub Actions");
   metric("testing", "ci_checks_passed", input.ci ? input.ci.passed : null, "checks", input.ci ? "measured" : "not_available", "executed checks only; discovered != executed", "GitHub Actions");
-  metric("testing", "line_coverage", null, "%", "not_available", "no coverage report (LCOV/Cobertura/JaCoCo/Istanbul) in index — coverage data unavailable, never fabricated");
+  metric("testing", "line_coverage", input.coverage?.lineCoverage ?? null, "%", input.coverage?.lineCoverage != null ? "measured" : "not_available",
+    input.coverage ? `uploaded ${input.coverage.format} coverage report for this revision` : "no coverage report (LCOV/Cobertura/JaCoCo/Istanbul) — coverage data unavailable, never fabricated");
+  metric("testing", "branch_coverage", input.coverage?.branchCoverage ?? null, "%", input.coverage?.branchCoverage != null ? "measured" : "not_available", "coverage report");
   if (codeFiles.length >= 10 && discoveredTests === 0) add({ findingKey: "no-tests", category: "testing", severity: "high", confidence: "verified", title: "No test files discovered", description: "Repository has source files but no discovered tests.", impact: "Regression risk", filePath: null, symbolName: null, startLine: null, endLine: null, evidence: [`${codeFiles.length} source files, 0 test files`], ruleId: "no-tests", remediation: "Add tests for critical paths first.", effortEstimate: "estimate: days" });
   // Documentation
   const hasReadme = files.some((f) => /(^|\/)README(\.md)?$/i.test(f.path));
@@ -239,15 +283,23 @@ export function analyzeHealth(input: HealthInput, osvResults?: Parameters<typeof
       : Math.max(0, Math.round(100 - dimFindings.reduce((a, f) => a + (penalty[f.severity] ?? 0), 0)));
     scores[dim] = { score, state, completeness };
   }
-  const scored = Object.values(scores).filter((s) => s.score !== null);
-  const overallScore = scored.length ? Math.round(scored.reduce((a, s) => a + (s.score ?? 0), 0) / scored.length) : null;
+  // Scoring model v2 (documented weights): unavailable dimensions are NOT
+  // silently dropped — overall is weighted over measured dimensions and the
+  // completeness % is reported separately; below 50% completeness the
+  // overall score is withheld (null) instead of looking misleadingly high.
+  const WEIGHTS: Record<string, number> = { security: 3, dependency: 3, reliability: 2, maintainability: 2, architecture: 2, testing: 2, complexity: 1, documentation: 1, technical_debt: 1, evolution: 1 };
+  const completenessEarly = Math.round(Object.values(scores).reduce((a, s) => a + s.completeness, 0) / DIMENSIONS.length);
+  let weighted = 0, weightSum = 0;
+  for (const dim of DIMENSIONS) { const sc = scores[dim].score; if (sc !== null) { weighted += sc * WEIGHTS[dim]; weightSum += WEIGHTS[dim]; } }
+  const overallScore = weightSum && completenessEarly >= 50 ? Math.round(weighted / weightSum) : null;
   const completeness = Math.round(Object.values(scores).reduce((a, s) => a + s.completeness, 0) / DIMENSIONS.length);
   const bySeverity = (sev: string) => findings.filter((f) => f.severity === sev).length;
   return { findings, metrics, dependencies, scores, overallScore, completeness,
     summary: { sourceFiles: codeFiles.length, testFiles: discoveredTests, totalLoc, findings: findings.length,
       critical: bySeverity("critical"), high: bySeverity("high"), medium: bySeverity("medium"), low: bySeverity("low"),
       cycles: cycles.length, vulnerableDependencies: osvFailed ? null : vulnDeps.length, osvStatus: osvFailed ? "provider_failed" : "ok",
-      coverage: "unavailable", revisionSha: input.revisionSha ?? null } };
+      coverage: input.coverage?.lineCoverage ?? "unavailable", revisionSha: input.revisionSha ?? null,
+      truncated: input.truncated ?? null, partial: Boolean(input.truncated && (input.truncated.files > 0 || input.truncated.symbols > 0 || input.truncated.dependencies > 0)) } };
 }
 
 export interface GateConditions { maxCritical?: number; maxHigh?: number; minOverallScore?: number; maxVulnerableDependencies?: number; requireTests?: boolean }
@@ -268,3 +320,110 @@ export function evaluateGate(conditions: GateConditions, result: HealthResult): 
   return { status: details.every((d) => d.passed) ? "passed" : "failed", details };
 }
 export const DEFAULT_GATE: GateConditions = { maxCritical: 0, maxHigh: 5, maxVulnerableDependencies: 0, requireTests: true };
+
+export interface RepolensConfig {
+  excludePaths: string[]; testPaths: string[]; sourcePaths: string[];
+  thresholds: { largeFileLines?: number; largeFunctionLines?: number };
+  errors: string[];
+}
+/** Safe .repolens.yml subset parser: strict known keys only, size-bounded,
+ *  no code execution, invalid fields reported instead of crashing. */
+export function parseRepolensConfig(content: string | null | undefined): RepolensConfig {
+  const cfg: RepolensConfig = { excludePaths: [], testPaths: [], sourcePaths: [], thresholds: {}, errors: [] };
+  if (!content) return cfg;
+  if (content.length > 65536) { cfg.errors.push("config exceeds 64KB limit; ignored"); return cfg; }
+  let section = "";
+  for (const rawLine of content.split("\n")) {
+    const line = rawLine.replace(/#.*$/, "").trimEnd();
+    if (!line.trim()) continue;
+    const top = line.match(/^([a-z_]+):\s*(.*)$/);
+    const item = line.match(/^\s*-\s*(.+)$/);
+    if (top && !line.startsWith(" ")) {
+      section = top[1];
+      if (!["exclude_paths","test_paths","source_paths","thresholds"].includes(section)) cfg.errors.push(`unknown key: ${section}`);
+      continue;
+    }
+    if (item && ["exclude_paths","test_paths","source_paths"].includes(section)) {
+      const value = item[1].trim().replace(/^["']|["']$/g, "");
+      if (value.includes("..") || value.startsWith("/")) { cfg.errors.push(`unsafe path rejected: ${value}`); continue; }
+      (cfg as unknown as Record<string, string[]>)[section === "exclude_paths" ? "excludePaths" : section === "test_paths" ? "testPaths" : "sourcePaths"].push(value.slice(0, 200));
+      continue;
+    }
+    const kv = line.match(/^\s+([a-z_]+):\s*([0-9]+)\s*$/);
+    if (kv && section === "thresholds") {
+      if (kv[1] === "large_file_lines") cfg.thresholds.largeFileLines = Math.min(100000, Number(kv[2]));
+      else if (kv[1] === "large_function_lines") cfg.thresholds.largeFunctionLines = Math.min(100000, Number(kv[2]));
+      else cfg.errors.push(`unknown threshold: ${kv[1]}`);
+      continue;
+    }
+    cfg.errors.push(`unparseable line: ${line.trim().slice(0, 80)}`);
+  }
+  return cfg;
+}
+export interface CoverageResult { format: string; lineCoverage: number | null; branchCoverage: number | null; functionCoverage: number | null; linesCovered: number; linesTotal: number; files: string[] }
+/** Parse an externally generated coverage report. Never executes repo code.
+ *  Paths are validated (no traversal) and bounded. */
+export function parseCoverageReport(content: string, formatHint?: string): CoverageResult {
+  if (content.length > 5_000_000) throw new Error("Coverage report exceeds 5MB limit");
+  const safePath = (p: string) => !p.includes("..") && !p.startsWith("/") && p.length <= 500;
+  const pct = (covered: number, total: number) => total > 0 ? Math.round((covered / total) * 1000) / 10 : null;
+  if (formatHint === "lcov" || /^SF:/m.test(content)) {
+    let lf = 0, lh = 0, brf = 0, brh = 0, fnf = 0, fnh = 0; const files: string[] = [];
+    for (const line of content.split("\n")) {
+      if (line.startsWith("SF:")) { const p = line.slice(3).trim(); if (safePath(p) && files.length < 2000) files.push(p); }
+      else if (line.startsWith("LF:")) lf += Number(line.slice(3)) || 0;
+      else if (line.startsWith("LH:")) lh += Number(line.slice(3)) || 0;
+      else if (line.startsWith("BRF:")) brf += Number(line.slice(4)) || 0;
+      else if (line.startsWith("BRH:")) brh += Number(line.slice(4)) || 0;
+      else if (line.startsWith("FNF:")) fnf += Number(line.slice(4)) || 0;
+      else if (line.startsWith("FNH:")) fnh += Number(line.slice(4)) || 0;
+    }
+    if (!lf) throw new Error("Invalid LCOV report: no line data");
+    return { format: "lcov", lineCoverage: pct(lh, lf), branchCoverage: pct(brh, brf), functionCoverage: pct(fnh, fnf), linesCovered: lh, linesTotal: lf, files };
+  }
+  if (formatHint === "istanbul" || content.trimStart().startsWith("{")) {
+    let data: Record<string, { s?: Record<string, number>; b?: Record<string, number[]>; f?: Record<string, number> }>;
+    try { data = JSON.parse(content); } catch { throw new Error("Invalid Istanbul JSON coverage report"); }
+    let lt = 0, lc = 0, bt = 0, bc = 0, ft = 0, fc = 0; const files: string[] = [];
+    for (const [path, cov] of Object.entries(data).slice(0, 2000)) {
+      if (!safePath(path)) continue; files.push(path);
+      for (const v of Object.values(cov.s ?? {})) { lt++; if (v > 0) lc++; }
+      for (const arr of Object.values(cov.b ?? {})) for (const v of arr) { bt++; if (v > 0) bc++; }
+      for (const v of Object.values(cov.f ?? {})) { ft++; if (v > 0) fc++; }
+    }
+    if (!lt) throw new Error("Invalid Istanbul report: no statement data");
+    return { format: "istanbul", lineCoverage: pct(lc, lt), branchCoverage: pct(bc, bt), functionCoverage: pct(fc, ft), linesCovered: lc, linesTotal: lt, files };
+  }
+  if (/<coverage[\s>]/.test(content) || formatHint === "cobertura" || formatHint === "jacoco") {
+    const isJacoco = /<report[\s>]/.test(content) || formatHint === "jacoco";
+    if (isJacoco) {
+      const m = content.match(/<counter type="LINE" missed="(\d+)" covered="(\d+)"/);
+      const b = content.match(/<counter type="BRANCH" missed="(\d+)" covered="(\d+)"/);
+      if (!m) throw new Error("Invalid JaCoCo report: no LINE counter");
+      const covered = Number(m[2]), total = covered + Number(m[1]);
+      return { format: "jacoco", lineCoverage: pct(covered, total),
+        branchCoverage: b ? pct(Number(b[2]), Number(b[2]) + Number(b[1])) : null,
+        functionCoverage: null, linesCovered: covered, linesTotal: total, files: [] };
+    }
+    const rate = content.match(/line-rate="([0-9.]+)"/); const brate = content.match(/branch-rate="([0-9.]+)"/);
+    const valid = content.match(/lines-valid="(\d+)"/); const coveredM = content.match(/lines-covered="(\d+)"/);
+    if (!rate) throw new Error("Invalid Cobertura report: no line-rate");
+    return { format: "cobertura", lineCoverage: Math.round(Number(rate[1]) * 1000) / 10,
+      branchCoverage: brate ? Math.round(Number(brate[1]) * 1000) / 10 : null, functionCoverage: null,
+      linesCovered: coveredM ? Number(coveredM[1]) : 0, linesTotal: valid ? Number(valid[1]) : 0, files: [] };
+  }
+  throw new Error("Unsupported coverage format. Use LCOV, Cobertura, JaCoCo or Istanbul JSON.");
+}
+/** Real New Code gate: only findings absent from the baseline scan count.
+ *  Missing baseline => insufficient_evidence, never overall fallback. */
+export function evaluateNewCodeGate(conditions: GateConditions, result: HealthResult, baselineKeys: Set<string> | null) {
+  if (!baselineKeys) return { status: "insufficient_evidence", details: [{ condition: "baseline", passed: null, actual: null, threshold: "previous completed scan required" }] };
+  const fresh = result.findings.filter((f) => !baselineKeys.has(f.findingKey));
+  const scoped: HealthResult = { ...result, findings: fresh,
+    summary: { ...result.summary, critical: fresh.filter((f) => f.severity === "critical").length,
+      high: fresh.filter((f) => f.severity === "high").length,
+      vulnerableDependencies: fresh.some((f) => f.ruleId === "osv-vulnerability")
+        ? fresh.filter((f) => f.ruleId === "osv-vulnerability").length
+        : (result.summary.vulnerableDependencies === null ? null : 0) } };
+  return evaluateGate(conditions, scoped);
+}

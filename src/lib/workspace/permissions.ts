@@ -36,3 +36,21 @@ export function slugify(name: string): string {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
   return base || "workspace";
 }
+
+export function roleRank(role: string): number { return role in RANK ? RANK[role as Role] : -1; }
+/** Actor may change target only if strictly above target (owner may change anyone
+ *  except last-owner rules enforced in route); nobody grants above own rank,
+ *  and only an owner grants owner (via explicit transfer, not role edit). */
+export function canManageMember(actorRole: string, targetRole: string, newRole?: string): boolean {
+  if (!can(actorRole, "members:manage_roles")) return false;
+  if (newRole !== undefined) {
+    if (!(newRole in RANK)) return false;
+    if (newRole === "owner") return false; // ownership only via transfer action
+    if (RANK[newRole as Role] > RANK[actorRole as Role]) return false;
+  }
+  if (actorRole === "owner") return true;
+  return roleRank(actorRole) > roleRank(targetRole);
+}
+export function emailsMatch(a: string | null | undefined, b: string | null | undefined): boolean {
+  return Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
+}

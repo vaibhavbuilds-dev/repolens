@@ -24,7 +24,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const startedAt = Date.now();
   try {
     const { id } = await context.params;
-    const access = await requireProjectAccess(id);
+    const access = await requireProjectAccess(id, "analysis:run");
     if (!access.ok) return access.response;
     if (!checkRateLimit(`verification:${access.user.id}`, 10, 60_000)) {
       return errorResponse("RATE_LIMITED", "Too many verification runs. Wait a minute and retry.", 429);

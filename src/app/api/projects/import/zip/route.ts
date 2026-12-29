@@ -8,6 +8,8 @@ import { LIMITS } from "@/lib/security";
 import { RepoLensError } from "@/lib/types";
 import { slugify } from "@/lib/utils";
 import { authenticationRequiredResponse, getAuthenticatedUser } from "@/lib/authz";
+import { resolveImportWorkspace } from "@/lib/workspace/service";
+import { checkEntitlement, recordUsage } from "@/lib/billing/entitlements";
 
 export const maxDuration = 300;
 
@@ -61,6 +63,10 @@ export async function POST(req: Request) {
     const buffer = Buffer.from(arrayBuffer);
     const extracted = await extractZipSafely(buffer);
 
+    const workspace = await resolveImportWorkspace(user.id, String(formData.get("workspaceId") ?? "") || null);
+    if (!workspace) throw new RepoLensError({ code: "FORBIDDEN", message: "You cannot create projects in that workspace.", recoveryAction: "Choose your personal workspace or one where you can create projects.", retryable: false }, 403);
+    const ent = await checkEntitlement(workspace.id, "repository");
+    if (!ent.allowed) throw new RepoLensError({ code: "ENTITLEMENT_LIMIT", message: ent.reason, recoveryAction: "Upgrade the workspace plan or remove a repository.", retryable: false }, 402);
     const baseProjectName =
       String(formData.get("projectName") ?? "").trim() ||
       file.name.replace(/\.zip$/i, "").replace(/[_-]+/g, " ").trim() ||
@@ -72,6 +78,7 @@ export async function POST(req: Request) {
       data: {
         slug: `${slugify(baseProjectName)}-${uniqueSuffix}`,
         userId: user.id,
+        workspaceId: workspace.id,
         name: baseProjectName,
         sourceType: "ZIP",
         repoUrl: null,
@@ -104,8 +111,9 @@ export async function POST(req: Request) {
       preExcluded: extracted.excluded,
     });
 
+    await recordUsage({ workspaceId: workspace.id, userId: user.id, projectId: project.id, usageType: "repository_import", idempotencyKey: `usage:import:${project.id}` }).catch(() => null);
     return NextResponse.json(
-      { projectId: project.id, runId: run.id, status: "completed" },
+      { projectId: project.id, runId: run.id, status: "completed", workspaceId: workspace.id },
       { status: 201 }
     );
   } catch (err) {

@@ -18,7 +18,7 @@ const BodySchema = z.object({ limit: z.number().int().min(1).max(30).optional() 
  */
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
-  const access = await requireProjectAccess(id);
+  const access = await requireProjectAccess(id, "memory:contribute");
   if (!access.ok) return access.response;
   if (!checkRateLimit(`memory-extract:${access.user.id}`, 5, 60_000)) {
     return NextResponse.json({ error: { code: "RATE_LIMITED", message: "Too many extraction runs." } }, { status: 429 });

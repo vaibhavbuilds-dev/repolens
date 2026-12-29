@@ -35,10 +35,20 @@ export function stripeConfigured(): boolean { return Boolean(env("STRIPE_SECRET_
 export function planPurchasable(plan: Plan, interval: "monthly" | "annual"): boolean {
   return stripeConfigured() && Boolean(plan.priceIds[interval]);
 }
-/** Entitlements only from verified subscription state; past_due keeps access during grace. */
+export const PAST_DUE_GRACE_DAYS = 7;
+/** Effective seats = min(purchased quantity, plan max). Free/pro are single-seat. */
+export function effectiveSeatLimit(plan: Plan, seatQuantity: number | null | undefined): number {
+  if (!plan.perSeat) return plan.limits.members;
+  const purchased = Math.max(1, Math.floor(seatQuantity ?? 1));
+  return Math.min(purchased, plan.limits.members);
+}
+/** Entitlements only from verified subscription state. past_due keeps access
+ *  only inside the explicit grace window after currentPeriodEnd. */
 export function effectivePlanKey(subscription: { planKey: string; status: string; currentPeriodEnd?: Date | null } | null): PlanKey {
   if (!subscription) return "free";
-  const active = ["active", "trialing", "past_due"].includes(subscription.status);
+  const graceEnd = subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd.getTime() + PAST_DUE_GRACE_DAYS * 86400000) : null;
+  const active = ["active", "trialing"].includes(subscription.status) ||
+    (subscription.status === "past_due" && graceEnd !== null && graceEnd > new Date());
   if (active) return (["pro","team","enterprise"].includes(subscription.planKey) ? subscription.planKey : "free") as PlanKey;
   if (subscription.status === "canceled" && subscription.currentPeriodEnd && subscription.currentPeriodEnd > new Date()) {
     return (["pro","team","enterprise"].includes(subscription.planKey) ? subscription.planKey : "free") as PlanKey;

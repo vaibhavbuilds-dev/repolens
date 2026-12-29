@@ -54,7 +54,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string; memoryId: string }> }
 ) {
   const { id, memoryId } = await context.params;
-  const access = await requireProjectAccess(id);
+  const access = await requireProjectAccess(id, "memory:approve");
   if (!access.ok) return access.response;
   const existing = await prisma.engineeringMemory.findFirst({ where: { id: memoryId, projectId: id } });
   if (!existing || existing.deletedAt) {
@@ -145,7 +145,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string; memoryId: string }> }
 ) {
   const { id, memoryId } = await context.params;
-  const access = await requireProjectAccess(id);
+  const access = await requireProjectAccess(id, "memory:approve");
   if (!access.ok) return access.response;
   const existing = await prisma.engineeringMemory.findFirst({
     where: { id: memoryId, projectId: id, deletedAt: null }, select: { id: true, status: true },

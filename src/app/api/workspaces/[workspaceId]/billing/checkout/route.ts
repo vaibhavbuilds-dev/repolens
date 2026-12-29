@@ -19,6 +19,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
   const plan = getPlan(parsed.data.planKey);
   if (!planPurchasable(plan, parsed.data.interval)) return NextResponse.json({ error: { code: "PRICE_NOT_CONFIGURED",
     message: `${plan.name} ${parsed.data.interval} price is not configured. No charge was made.` } }, { status: 503 });
+  if (plan.perSeat && parsed.data.seats > plan.limits.members)
+    return NextResponse.json({ error: { code: "SEAT_LIMIT", message: `${plan.name} allows at most ${plan.limits.members} seats.` } }, { status: 400 });
+  const activeMembers = await prisma.workspaceMembership.count({ where: { workspaceId, status: "active" } });
+  if (plan.perSeat && parsed.data.seats < activeMembers)
+    return NextResponse.json({ error: { code: "SEAT_LIMIT", message: `Workspace has ${activeMembers} active members; seats cannot be below that.` } }, { status: 400 });
   const existing = await prisma.subscription.findUnique({ where: { workspaceId } });
   if (existing && ["active","trialing"].includes(existing.status))
     return NextResponse.json({ error: { code: "ALREADY_SUBSCRIBED", message: "Workspace already has an active subscription; use the billing portal to change it." } }, { status: 409 });

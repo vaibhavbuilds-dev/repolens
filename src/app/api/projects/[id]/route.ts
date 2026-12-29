@@ -11,6 +11,8 @@ import type {
   SetupGuideData,
 } from "@/lib/types";
 import { requireProjectAccess } from "@/lib/authz";
+import { requireWorkspacePermission, auditWorkspace } from "@/lib/workspace/service";
+import { z } from "zod";
 
 export async function GET(
   _req: Request,
@@ -104,7 +106,7 @@ export async function DELETE(
 ) {
   try {
     const { id } = await context.params;
-    const access = await requireProjectAccess(id);
+    const access = await requireProjectAccess(id, "project:manage");
     if (!access.ok) return access.response;
     const existing = await prisma.project.findUnique({ where: { id } });
     if (!existing) {
@@ -122,8 +124,28 @@ export async function DELETE(
     }
 
     await prisma.project.delete({ where: { id } });
+    if (existing.workspaceId) await auditWorkspace(existing.workspaceId, access.user.id, "project.deleted", "project", id, { name: existing.name });
     return NextResponse.json({ deleted: true, id });
   } catch (err) {
     return errorToResponse(err);
   }
+}
+
+/** Move project to another workspace: manage permission required on BOTH sides. */
+export async function PATCH(req: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await context.params;
+    const access = await requireProjectAccess(id, "project:manage");
+    if (!access.ok) return access.response;
+    const parsed = z.object({ workspaceId: z.string().min(1).max(100) }).safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: { code: "VALIDATION", message: "workspaceId required." } }, { status: 400 });
+    const project = await prisma.project.findUnique({ where: { id }, select: { workspaceId: true, name: true } });
+    if (!project) return NextResponse.json({ error: { code: "PROJECT_NOT_FOUND", message: "Project not found." } }, { status: 404 });
+    if (!(await requireWorkspacePermission(parsed.data.workspaceId, access.user.id, "project:create")))
+      return NextResponse.json({ error: { code: "FORBIDDEN", message: "You cannot move projects into that workspace." } }, { status: 403 });
+    const updated = await prisma.project.update({ where: { id }, data: { workspaceId: parsed.data.workspaceId }, select: { id: true, workspaceId: true } });
+    if (project.workspaceId) await auditWorkspace(project.workspaceId, access.user.id, "project.moved_out", "project", id, { to: parsed.data.workspaceId });
+    await auditWorkspace(parsed.data.workspaceId, access.user.id, "project.moved_in", "project", id, { from: project.workspaceId });
+    return NextResponse.json({ project: updated });
+  } catch (err) { return errorToResponse(err); }
 }

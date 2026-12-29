@@ -12,7 +12,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string; findingId: string }> }
 ) {
   const { id, findingId } = await context.params;
-  const access = await requireProjectAccess(id);
+  const access = await requireProjectAccess(id, "analysis:run");
   if (!access.ok) return access.response;
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {

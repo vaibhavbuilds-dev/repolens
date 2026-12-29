@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 type Member = { id: string; role: string; createdAt: string; user: { name: string | null; email: string | null; githubLogin: string } };
 type Invite = { id: string; email: string; role: string; expiresAt: string };
-type Billing = { stripeConfigured: boolean; plan: string; limits: Record<string, number>; subscription: { status: string } | null; invoices: { id: string; status: string; amountPaid: number; currency: string; hostedInvoiceUrl: string | null }[]; usage: Record<string, number>; seatsUsed: number; projects: number; plans: { key: string; name: string; perSeat: boolean; limits: Record<string, number>; displayPrice: { monthly: string | null }; purchasable: { monthly: boolean } }[] };
+type Billing = { stripeConfigured: boolean; plan: string; limits: Record<string, number>; subscription: { status: string } | null; invoices: { id: string; status: string; amountPaid: number; currency: string; hostedInvoiceUrl: string | null }[]; usage: Record<string, number>; seatsUsed: number; projects: number; seats?: { limit: number; used: number; pending: number; available: number }; plans: { key: string; name: string; perSeat: boolean; limits: Record<string, number>; displayPrice: { monthly: string | null }; purchasable: { monthly: boolean } }[] };
 export default function WorkspaceDetailView({ workspaceId }: { workspaceId: string }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invite[]>([]);
@@ -12,12 +12,15 @@ export default function WorkspaceDetailView({ workspaceId }: { workspaceId: stri
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [audit, setAudit] = useState<{ id: string; action: string; createdAt: string; actor: { githubLogin: string } | null }[]>([]);
   const load = useCallback(async () => {
     const [m, b] = await Promise.all([
       fetch(`/api/workspaces/${workspaceId}/members`).then((r) => r.json()).catch(() => ({})),
       fetch(`/api/workspaces/${workspaceId}/billing`).then((r) => r.json()).catch(() => ({})),
     ]);
     setMembers(m.members ?? []); setInvitations(m.invitations ?? []);
+    const a = await fetch(`/api/workspaces/${workspaceId}/audit`).then((r) => r.json()).catch(() => ({}));
+    setAudit(a.events ?? []);
     if (!b.error) setBilling(b);
   }, [workspaceId]);
   useEffect(() => { load(); }, [load]);
@@ -61,6 +64,7 @@ export default function WorkspaceDetailView({ workspaceId }: { workspaceId: stri
           {["owner","admin","developer","analyst","viewer","billing_manager"].map((r) => <option key={r} value={r}>{r}</option>)}
         </select>
         <button onClick={() => { if (confirm("Remove this member?")) memberAction(m.id, { remove: true }); }}>Remove</button>
+        {m.role !== "owner" && <button onClick={() => { if (confirm(`Transfer ownership to ${m.user.githubLogin}? You will become admin.`)) memberAction(m.id, { transferOwnership: true }); }}>Transfer ownership</button>}
       </div>)}
       {invitations.map((i) => <p key={i.id} style={{ opacity: 0.75 }}>Pending invite: {i.email} as {i.role} (expires {new Date(i.expiresAt).toLocaleDateString()})</p>)}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
@@ -75,7 +79,7 @@ export default function WorkspaceDetailView({ workspaceId }: { workspaceId: stri
     <section aria-label="Billing" style={{ marginTop: 32 }}>
       <h2 style={{ fontSize: 20, fontWeight: 700 }}>Billing &amp; usage</h2>
       {!billing ? <p style={{ opacity: 0.75 }}>Billing details are visible to workspace owners and billing managers.</p> : <>
-        <p>Current plan: <strong>{billing.plan}</strong> · subscription: {billing.subscription?.status ?? "free"} · seats used: {billing.seatsUsed} · projects: {billing.projects}</p>
+        <p>Current plan: <strong>{billing.plan}</strong> · subscription: {billing.subscription?.status ?? "free"} · seats: {billing.seats ? `${billing.seats.used}/${billing.seats.limit} used, ${billing.seats.pending} pending, ${billing.seats.available} available` : billing.seatsUsed} · projects: {billing.projects}</p>
         <p style={{ opacity: 0.85 }}>Usage this month — health scans {billing.usage.health_scan}/{billing.limits.healthScansPerMonth} · verifications {billing.usage.verification}/{billing.limits.verificationRunsPerMonth} · AI reviews {billing.usage.ai_review}/{billing.limits.aiReviewsPerMonth}</p>
         {!billing.stripeConfigured && <p style={{ color: "#facc15" }}>Billing is not configured yet — the owner must add Stripe keys and price IDs (docs/STRIPE_SETUP.md). No charges can be made until then; all free features keep working.</p>}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12, marginTop: 12 }}>
@@ -92,6 +96,10 @@ export default function WorkspaceDetailView({ workspaceId }: { workspaceId: stri
           {billing.invoices.map((inv) => <p key={inv.id}>{inv.status} · {(inv.amountPaid / 100).toFixed(2)} {inv.currency.toUpperCase()} {inv.hostedInvoiceUrl && <a href={inv.hostedInvoiceUrl}>view</a>}</p>)}</>}
       </>}
     </section>
+    {audit.length > 0 && <section aria-label="Audit history" style={{ marginTop: 32 }}>
+      <h2 style={{ fontSize: 20, fontWeight: 700 }}>Audit history</h2>
+      {audit.slice(0, 30).map((e) => <p key={e.id} style={{ opacity: 0.85 }}>{new Date(e.createdAt).toLocaleString()} · {e.action} · by {e.actor?.githubLogin ?? "system"}</p>)}
+    </section>}
   </main>;
 }
 const input: React.CSSProperties = { padding: "9px 13px", borderRadius: 999, border: "1px solid rgba(128,128,128,.4)", background: "transparent", color: "inherit" };

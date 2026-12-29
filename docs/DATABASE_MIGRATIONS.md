@@ -1,22 +1,16 @@
-# Database Migrations
+# Database migrations — reality check (2026-12-29)
 
-Current production reality: the Vercel build command runs
-`prisma db push` against Neon, so schema changes apply at deploy time.
-That is risky (preview builds can mutate production) but changing it
-without owner approval could break deploys, so this PR does not change
-the build command.
-
-This change is additive only (new nullable/defaulted columns, three new
-tables, new indexes) and ships
-`prisma/migrations/20261229030000_change23_hardening/migration.sql`.
-
-Recommended controlled rollout (owner decision):
-1. Take a Neon branch/backup.
-2. Baseline: `prisma migrate diff` live DB vs schema; mark baseline applied
-   only after confirming they match (`prisma migrate resolve --applied`).
-3. Apply incremental migration with the direct (non-pooled) connection:
-   `DIRECT_URL=... npx prisma migrate deploy`.
-4. Remove `prisma db push` from the Vercel build command; keep
-   `prisma generate && next build`.
-5. Run migrations as an explicit approved step, never in preview builds.
-Never use `--accept-data-loss` against production.
+- Prisma 6.19.3, PostgreSQL on Neon. Tracked migrations live in
+  `prisma/migrations/` (Change 2/3, Change 4/5, hardening).
+- **Current production deploy reality:** the Vercel project build command was
+  set by the owner to `npx prisma db push && npm run build` (package.json
+  `build` itself is only `prisma generate && next build`). That means merging
+  a schema change applies additive tables/columns at deploy. This is NOT the
+  long-term workflow.
+- Safe path: verify the live schema matches `prisma/schema.prisma`, baseline
+  migrations against it, test `prisma migrate deploy` on a Neon dev branch,
+  then change the Vercel build command to stop mutating production and run
+  migrations as an explicit owner-approved step with DIRECT_URL.
+- Never run `prisma db push --accept-data-loss`, `migrate reset`, or
+  destructive SQL against production. CI uses an ephemeral Postgres service
+  (`db push --accept-data-loss` there is CI-only, never production).
