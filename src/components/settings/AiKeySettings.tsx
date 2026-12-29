@@ -94,7 +94,7 @@ export default function AiKeySettings() {
       <ul>
         <li>Your key is encrypted at rest (AES-256-GCM) and only decrypted on the server for your own AI requests.</li>
         <li>It is never shown again after saving (only the last 4 characters), never logged, and never shared with other users or workspaces.</li>
-        <li>RepoLens never uses another user's key or a shared server key for your requests.</li>
+        <li>RepoLens never uses another user key or a shared server key for your requests.</li>
         <li>You can delete it anytime with Remove key; AI then returns to Static Mode.</li>
         <li>Never send your key in chat, screenshots, or GitHub. Paste it only here.</li>
       </ul>
