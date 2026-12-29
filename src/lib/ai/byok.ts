@@ -60,9 +60,15 @@ export function maskApiKey(last4: string): string {
   return `••••••••${last4}`;
 }
 
-/** Loose shape check only; Google is the authority via the test call. */
+/**
+ * Loose shape check only; Google is the authority via the test call.
+ * Accepts both the classic AIza... keys and the newer AQ.... keys Google
+ * AI Studio now issues (the dot in AQ. keys must not be rejected), plus
+ * surrounding whitespace from copy-paste. No strict prefix check: the
+ * Test key API call decides whether a key is actually valid.
+ */
 export function looksLikeGeminiKey(value: string): boolean {
-  return /^[A-Za-z0-9_\-]{20,200}$/.test(value.trim());
+  return /^[A-Za-z0-9._\-]{20,300}$/.test(value.trim());
 }
 
 export interface ByokKeyStatus {

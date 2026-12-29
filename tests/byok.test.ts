@@ -44,6 +44,14 @@ describe("BYOK encryption", () => {
     expect(looksLikeGeminiKey("has spaces in it............")).toBe(false);
   });
 
+  it("accepts both classic AIza and new AQ. Gemini key formats", () => {
+    expect(looksLikeGeminiKey("AIzaSyExampleClassicKey_1234567890")).toBe(true);
+    expect(looksLikeGeminiKey("AQ.Ab8RN6ExampleNewFormatKey_1234567890")).toBe(true);
+    // Copy-paste whitespace around the key is fine; it is trimmed before use.
+    expect(looksLikeGeminiKey("  AQ.Ab8RN6ExampleNewFormatKey_1234567890\n")).toBe(true);
+    expect(looksLikeGeminiKey("  AIzaSyExampleClassicKey_1234567890  ")).toBe(true);
+  });
+
   it("reports encryption availability from env", () => {
     expect(byokEncryptionAvailable()).toBe(true);
   });
