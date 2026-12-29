@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireProjectAccess } from "@/lib/authz";
+import { workspacePlan } from "@/lib/billing/entitlements";
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const access = await requireProjectAccess(id, "health:read");
@@ -18,6 +19,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       minOverallScore: z.number().min(0).max(100).optional(), maxVulnerableDependencies: z.number().int().min(0).optional(),
       requireTests: z.boolean().optional() }) }).safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: { code: "VALIDATION", message: "Invalid quality gate." } }, { status: 400 });
+  if (parsed.data.scope === "new_code") {
+    const project = await prisma.project.findUnique({ where: { id }, select: { workspaceId: true } });
+    if (project?.workspaceId && !(await workspacePlan(project.workspaceId)).limits.advancedQualityGates)
+      return NextResponse.json({ error: { code: "ENTITLEMENT_LIMIT", message: "New-code quality gates need a paid plan. Overall gates stay free." } }, { status: 402 });
+  }
   const gate = await prisma.qualityGate.create({ data: { projectId: id, name: parsed.data.name, scope: parsed.data.scope, conditionsJson: JSON.stringify(parsed.data.conditions) } });
   return NextResponse.json({ gate }, { status: 201 });
 }

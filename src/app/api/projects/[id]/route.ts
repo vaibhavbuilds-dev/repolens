@@ -11,7 +11,7 @@ import type {
   SetupGuideData,
 } from "@/lib/types";
 import { requireProjectAccess } from "@/lib/authz";
-import { requireWorkspacePermission, auditWorkspace } from "@/lib/workspace/service";
+import { requireWorkspacePermission, auditData } from "@/lib/workspace/service";
 import { z } from "zod";
 
 export async function GET(
@@ -123,8 +123,10 @@ export async function DELETE(
       );
     }
 
-    await prisma.project.delete({ where: { id } });
-    if (existing.workspaceId) await auditWorkspace(existing.workspaceId, access.user.id, "project.deleted", "project", id, { name: existing.name });
+    await prisma.$transaction(async (tx) => {
+      if (existing.workspaceId) await tx.workspaceAuditEvent.create({ data: auditData(existing.workspaceId, access.user.id, "project.deleted", "project", id, { name: existing.name }) });
+      await tx.project.delete({ where: { id } });
+    });
     return NextResponse.json({ deleted: true, id });
   } catch (err) {
     return errorToResponse(err);
@@ -143,9 +145,12 @@ export async function PATCH(req: Request, context: { params: Promise<{ id: strin
     if (!project) return NextResponse.json({ error: { code: "PROJECT_NOT_FOUND", message: "Project not found." } }, { status: 404 });
     if (!(await requireWorkspacePermission(parsed.data.workspaceId, access.user.id, "project:create")))
       return NextResponse.json({ error: { code: "FORBIDDEN", message: "You cannot move projects into that workspace." } }, { status: 403 });
-    const updated = await prisma.project.update({ where: { id }, data: { workspaceId: parsed.data.workspaceId }, select: { id: true, workspaceId: true } });
-    if (project.workspaceId) await auditWorkspace(project.workspaceId, access.user.id, "project.moved_out", "project", id, { to: parsed.data.workspaceId });
-    await auditWorkspace(parsed.data.workspaceId, access.user.id, "project.moved_in", "project", id, { from: project.workspaceId });
+    const updated = await prisma.$transaction(async (tx) => {
+      const u = await tx.project.update({ where: { id }, data: { workspaceId: parsed.data.workspaceId }, select: { id: true, workspaceId: true } });
+      if (project.workspaceId) await tx.workspaceAuditEvent.create({ data: auditData(project.workspaceId, access.user.id, "project.moved_out", "project", id, { to: parsed.data.workspaceId }) });
+      await tx.workspaceAuditEvent.create({ data: auditData(parsed.data.workspaceId, access.user.id, "project.moved_in", "project", id, { from: project.workspaceId }) });
+      return u;
+    });
     return NextResponse.json({ project: updated });
   } catch (err) { return errorToResponse(err); }
 }

@@ -17,6 +17,7 @@ model User {
   name        String?
   email       String?
   emailVerified Boolean @default(false)
+  verifiedEmailsJson String @default("[]")
   image       String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -571,6 +572,9 @@ model HealthScan {
   status String @default("running") // running | completed | failed | cancelled
   stage String @default("queued")
   idempotencyKey String @unique
+  activeKey String? @unique // projectId while running; DB-level concurrency guard
+  attempt Int @default(1)
+  retryOfId String?
   sourceCoverage Int @default(0)
   languageCoverage Int @default(0)
   completeness Int @default(0)
@@ -808,6 +812,7 @@ model UsageEvent {
   idempotencyKey String @unique
   relatedOperation String?
   periodKey String @default("")
+  status String @default("recorded") // reserved | recorded | released
   createdAt DateTime @default(now())
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)

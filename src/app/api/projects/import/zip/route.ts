@@ -111,7 +111,7 @@ export async function POST(req: Request) {
       preExcluded: extracted.excluded,
     });
 
-    await recordUsage({ workspaceId: workspace.id, userId: user.id, projectId: project.id, usageType: "repository_import", idempotencyKey: `usage:import:${project.id}` }).catch(() => null);
+    await recordUsage({ workspaceId: workspace.id, userId: user.id, projectId: project.id, usageType: "repository_import", idempotencyKey: `usage:import:${project.id}` });
     return NextResponse.json(
       { projectId: project.id, runId: run.id, status: "completed", workspaceId: workspace.id },
       { status: 201 }

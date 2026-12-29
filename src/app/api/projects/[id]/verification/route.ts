@@ -8,6 +8,8 @@ import { fetchCiChecks } from "@/lib/verification/ci";
 import { runAiReview } from "@/lib/verification/aiReview";
 import { rankMemories } from "@/lib/engineeringMemory/search";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { reserveUsage, confirmUsage, releaseUsage, recordUsage } from "@/lib/billing/entitlements";
+import { randomUUID } from "crypto";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -35,7 +37,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const pullRequestNumber = parsed.data.pullRequestNumber;
 
     const project = await prisma.project.findUnique({
-      where: { id }, select: { owner: true, repoName: true },
+      where: { id }, select: { owner: true, repoName: true, workspaceId: true },
     });
     if (!project?.owner || !project.repoName) {
       return errorResponse("GITHUB_REPOSITORY_REQUIRED", "This project is not linked to a GitHub repository.", 400);
@@ -50,6 +52,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       return errorResponse("PR_ANALYSIS_REQUIRED", "Run PR Impact Intelligence for this pull request first. Verification uses its pinned revision.", 409);
     }
     const mergeBaseSha = revision.mergeBaseSha ?? revision.baseSha;
+    const usageKey = `usage:verification:${randomUUID()}`;
+    if (project.workspaceId) {
+      const ent = await reserveUsage({ workspaceId: project.workspaceId, userId: access.user.id, projectId: id, kind: "verification", idempotencyKey: usageKey });
+      if (!ent.allowed) return errorResponse("ENTITLEMENT_LIMIT", ent.reason, 402);
+    }
+    try {
 
     // P0 fix: source is re-fetched from GitHub at the exact pinned SHAs.
     // Stored baseContent/headContent are deliberately null (privacy), and a
@@ -144,6 +152,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       include: { findings: true, snapshots: true, ciChecks: true },
     });
 
+    if (project.workspaceId) {
+      await confirmUsage(usageKey);
+      if (ai.status === "completed")
+        await recordUsage({ workspaceId: project.workspaceId, userId: access.user.id, projectId: id, usageType: "ai_review", idempotencyKey: `usage:ai:${run.id}` });
+    }
     return NextResponse.json({
       run: {
         ...run,
@@ -164,6 +177,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         retrievalExplanation: m.retrievalExplanation,
       })),
     }, { status: 201 });
+    } catch (inner) {
+      // Failed verification is never charged.
+      const proj = await prisma.project.findUnique({ where: { id }, select: { workspaceId: true } }).catch(() => null);
+      if (proj?.workspaceId) await releaseUsage(usageKey).catch(() => null);
+      throw inner;
+    }
   } catch (error) {
     console.error("Verification failed", error instanceof Error ? error.message : "unknown");
     return errorResponse("VERIFICATION_FAILED", "Unable to verify this PR. Confirm PR Impact analysis completed and retry.", 500);

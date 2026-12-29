@@ -28,14 +28,16 @@ export async function POST(req: NextRequest) {
     if (claimed.count !== 1) continue; // another worker won
     try {
       const scan = await runHealthScan(job.projectId, job.requestedById ?? "system", "scheduled", `job:${job.id}`);
-      await prisma.healthScanJob.update({ where: { id: job.id },
-        data: { status: "succeeded", scanId: scan.id, leaseExpiresAt: null, lastError: null } });
+      if (scan.status !== "completed") throw new Error(`Scan did not complete (status ${scan.status}).`);
+      const done = await prisma.healthScanJob.updateMany({ where: { id: job.id, lockedBy: workerId, status: "running" },
+        data: { status: "succeeded", scanId: scan.id, leaseExpiresAt: null, lockedBy: null, lastError: null } });
+      if (done.count !== 1) throw new Error("Job lease lost before completion was recorded.");
       results.push({ jobId: job.id, status: "succeeded" });
     } catch (err) {
       const attempts = job.attempts + 1;
       const exhausted = attempts >= job.maxAttempts;
-      await prisma.healthScanJob.update({ where: { id: job.id }, data: {
-        status: exhausted ? "failed" : "retrying", leaseExpiresAt: null,
+      await prisma.healthScanJob.updateMany({ where: { id: job.id, lockedBy: workerId }, data: {
+        status: exhausted ? "failed" : "retrying", leaseExpiresAt: null, lockedBy: null,
         runAfter: new Date(Date.now() + Math.min(3600_000, 60_000 * 2 ** attempts)),
         lastError: err instanceof Error ? err.message.slice(0, 500) : "Job failed" } });
       results.push({ jobId: job.id, status: exhausted ? "failed" : "retrying" });

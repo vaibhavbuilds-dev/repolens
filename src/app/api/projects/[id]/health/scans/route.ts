@@ -9,10 +9,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const { id } = await params;
   const access = await requireProjectAccess(id, "health:read");
   if (!access.ok) return access.response;
-  const scans = await prisma.healthScan.findMany({ where: { projectId: id }, orderBy: { startedAt: "desc" }, take: 20,
+  const sp = new URL(req.url).searchParams;
+  const take = Math.min(50, Math.max(1, Number(sp.get("take") ?? 20) || 20));
+  const cursor = sp.get("cursor");
+  const rows = await prisma.healthScan.findMany({ where: { projectId: id }, orderBy: [{ startedAt: "desc" }, { id: "desc" }], take: take + 1,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     include: { metrics: true, findings: { orderBy: [{ severity: "asc" }], take: 300 }, dependencies: { take: 500 },
       gateEvaluations: { include: { gate: true } } } });
-  return NextResponse.json({ scans });
+  const hasMore = rows.length > take;
+  const scans = hasMore ? rows.slice(0, take) : rows;
+  return NextResponse.json({ scans, nextCursor: hasMore ? scans[scans.length - 1].id : null });
 }
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
