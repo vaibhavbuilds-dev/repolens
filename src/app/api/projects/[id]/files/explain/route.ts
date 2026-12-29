@@ -59,6 +59,7 @@ export async function POST(
       symbols: file.symbols,
       imports: safeJsonParse<ImportRef[]>(file.importsJson, []),
       dependents: Array.from(new Set(file.incomingDeps.map((d) => d.sourcePath))),
+      userId: access.user.id,
     });
 
     return NextResponse.json(result);

@@ -6,6 +6,8 @@ export interface AIProviderStatus {
   provider: "openai" | "anthropic" | "gemini" | "compatible" | null;
   model: string | null;
   envHint: string;
+  /** Server-only BYOK key for this user. Never serialize to a client. */
+  apiKey?: string;
 }
 
 export interface AIChatMessage {
@@ -369,7 +371,7 @@ export async function callConfiguredProvider(
   }
 
   if (status.provider === "gemini") {
-    const apiKey = process.env.GEMINI_API_KEY!.trim();
+    const apiKey = (status.apiKey ?? process.env.GEMINI_API_KEY)!.trim();
     const url =
       "https://generativelanguage.googleapis.com/v1beta/models/" +
       encodeURIComponent(status.model!) +
@@ -454,8 +456,12 @@ export async function generateRepoAnswer(input: {
   question: string;
   history: AIChatMessage[];
   chunks: RetrievedChunk[];
+  /** Signed-in user: AI uses only their own BYOK key, never the server key. */
+  userId?: string;
 }): Promise<AIAnswerResult> {
-  const status = getAIProviderStatus();
+  const status = input.userId
+    ? await (await import("./byok")).resolveUserAIStatus(input.userId)
+    : getAIProviderStatus();
   const evidenceChunks = input.chunks.filter((chunk) => getChunkEvidenceExcerpt(chunk) !== null);
 
   if (evidenceChunks.length === 0) {
@@ -493,7 +499,7 @@ export async function generateRepoAnswer(input: {
         "",
         bulletList,
         "",
-        "Click any source citation below to open the exact file and line range in the File Explorer. To enable full natural-language synthesis, configure " + tick + "OPENAI_API_KEY" + tick + ", " + tick + "ANTHROPIC_API_KEY" + tick + ", or " + tick + "GEMINI_API_KEY" + tick + " in " + tick + ".env" + tick + " and restart the server.",
+        "Click any source citation below to open the exact file and line range in the File Explorer. To enable AI answers, add your own free Gemini API key in Settings (bring your own key — your quota, nobody else's).",
       ].join("\n"),
       providerUsed: "static-retrieval",
       isConfigured: false,
@@ -606,13 +612,16 @@ export async function generateFileExplanation(input: {
   symbols: Array<{ name: string; kind: string; startLine: number; endLine: number; docComment?: string | null }>;
   imports: Array<{ specifier: string; resolvedPath?: string | null; names: string[] }>;
   dependents: string[];
+  userId?: string;
 }): Promise<{
   explanation: string;
   isConfigured: boolean;
   providerUsed: string;
   sources: SourceCitation[];
 }> {
-  const status = getAIProviderStatus();
+  const status = input.userId
+    ? await (await import("./byok")).resolveUserAIStatus(input.userId)
+    : getAIProviderStatus();
   const lines = input.content.split(/\r?\n/);
   const sLine = input.startLine
     ? Math.min(lines.length, Math.max(1, input.startLine))
@@ -658,7 +667,7 @@ export async function generateFileExplanation(input: {
     const explanation = [
       "**Static Structural Breakdown (No AI Provider Configured)**",
       "",
-      `> Configure \`OPENAI_API_KEY\`, \`ANTHROPIC_API_KEY\`, or \`GEMINI_API_KEY\` in \`.env\` to enable full natural-language AI explanations.`,
+      `> Add your own free Gemini API key in Settings to enable AI explanations (bring your own key).`,
       "",
       `### ${isRange ? `Selected Range (lines ${sLine}–${eLine})` : "File Overview"}`,
       `- **Path:** \`${input.filePath}\``,
