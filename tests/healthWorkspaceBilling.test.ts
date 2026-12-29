@@ -27,7 +27,7 @@ describe("health engine", () => {
     expect(r.summary.coverage).toBe("unavailable");
   });
   it("OSV provider failure is unknown, never zero vulnerabilities", () => {
-    const deps = parseManifests([file("package.json", JSON.stringify({ dependencies: { lodash: "^4.17.20" } }))]);
+    const deps = parseManifests([file("package.json", JSON.stringify({ dependencies: { lodash: "4.17.20" } }))]);
     expect(deps[0].packageName).toBe("lodash");
     const failed = applyOsvResults(deps, null);
     expect(failed[0].advisoryStatus).toBe("provider_failed");

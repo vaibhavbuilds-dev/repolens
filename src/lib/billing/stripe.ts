@@ -47,7 +47,14 @@ export function verifyStripeSignature(rawBody: string, signatureHeader: string |
   const a = Buffer.from(expected), b = Buffer.from(v1);
   return a.length === b.length && timingSafeEqual(a, b);
 }
-export interface StripeEvent { id: string; type: string; data: { object: Record<string, unknown> } }
+export interface StripeEvent { id: string; type: string; created?: number; data: { object: Record<string, unknown> } }
+import { getPlans } from "./plans";
+/** Plan is derived from the configured Stripe Price ID, never client metadata alone. */
+export function planKeyFromPriceId(priceId: string | null | undefined): string | null {
+  if (!priceId) return null;
+  for (const plan of getPlans()) if (plan.priceIds.monthly === priceId || plan.priceIds.annual === priceId) return plan.key;
+  return null;
+}
 /** Pure mapping from a verified event to subscription state. Returns null for
  *  events that must not change entitlements. */
 export function subscriptionStateFromEvent(event: StripeEvent): {
@@ -66,7 +73,8 @@ export function subscriptionStateFromEvent(event: StripeEvent): {
   if (["customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"].includes(event.type)) {
     const items = ((obj.items as Record<string, unknown>)?.data ?? []) as Record<string, unknown>[];
     return { workspaceId: meta.workspaceId ?? null, stripeSubscriptionId: String(obj.id ?? ""),
-      stripeCustomerId: typeof obj.customer === "string" ? obj.customer : null, planKey: meta.planKey ?? null,
+      stripeCustomerId: typeof obj.customer === "string" ? obj.customer : null,
+      planKey: planKeyFromPriceId(((items[0]?.price as Record<string, unknown>)?.id as string) ?? null) ?? meta.planKey ?? null,
       status: event.type.endsWith("deleted") ? "canceled" : String(obj.status ?? "incomplete"),
       seatQuantity: typeof items[0]?.quantity === "number" ? items[0].quantity : null,
       currentPeriodEnd: typeof obj.current_period_end === "number" ? new Date(obj.current_period_end * 1000) : null,

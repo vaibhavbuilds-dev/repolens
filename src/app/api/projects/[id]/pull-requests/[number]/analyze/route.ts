@@ -110,7 +110,7 @@ export async function POST(
 ) {
   try {
     const { id, number: rawNumber } = await context.params;
-    const access = await requireProjectAccess(id);
+    const access = await requireProjectAccess(id, "analysis:run");
     if (!access.ok) return access.response;
 
     const number = Number(rawNumber);

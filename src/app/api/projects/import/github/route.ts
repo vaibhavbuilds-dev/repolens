@@ -8,11 +8,14 @@ import { runAnalysisPipeline } from "@/lib/analysis/pipeline";
 import { errorToResponse } from "@/lib/apiHelpers";
 import { slugify } from "@/lib/utils";
 import { authenticationRequiredResponse, getAuthenticatedUser } from "@/lib/authz";
+import { resolveImportWorkspace } from "@/lib/workspace/service";
+import { checkEntitlement, recordUsage } from "@/lib/billing/entitlements";
 
 export const maxDuration = 300;
 
 const bodySchema = z.object({
   url: z.string().min(1),
+  workspaceId: z.string().min(1).max(100).optional(),
 });
 
 export async function POST(req: Request) {
@@ -36,6 +39,10 @@ export async function POST(req: Request) {
       );
     }
 
+    const workspace = await resolveImportWorkspace(user.id, parsed.data.workspaceId);
+    if (!workspace) return NextResponse.json({ error: { code: "FORBIDDEN", message: "You cannot create projects in that workspace." } }, { status: 403 });
+    const ent = await checkEntitlement(workspace.id, "repository");
+    if (!ent.allowed) return NextResponse.json({ error: { code: "ENTITLEMENT_LIMIT", message: ent.reason } }, { status: 402 });
     // 1. Validate URL immediately (SSRF-safe)
     const { owner, repo, normalizedUrl, branch } = validateGitHubUrl(parsed.data.url);
 
@@ -48,6 +55,7 @@ export async function POST(req: Request) {
       data: {
         slug: `${slugify(`${owner}-${repo}`)}-${uniqueSuffix}`,
         userId: user.id,
+        workspaceId: workspace.id,
         name: `${owner}/${repo}`,
         sourceType: "GITHUB",
         repoUrl: normalizedUrl,
@@ -83,8 +91,9 @@ export async function POST(req: Request) {
       preExcluded: fetched.excluded,
     });
 
+    await recordUsage({ workspaceId: workspace.id, userId: user.id, projectId: project.id, usageType: "repository_import", idempotencyKey: `usage:import:${project.id}` }).catch(() => null);
     return NextResponse.json(
-      { projectId: project.id, runId: run.id, status: "completed" },
+      { projectId: project.id, runId: run.id, status: "completed", workspaceId: workspace.id },
       { status: 201 }
     );
   } catch (err) {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getAuthenticatedUser, authenticationRequiredResponse } from "@/lib/authz";
-import { ensurePersonalWorkspace } from "@/lib/workspace/service";
+import { ensurePersonalWorkspace, auditWorkspace } from "@/lib/workspace/service";
 import { slugify } from "@/lib/workspace/permissions";
 import { workspacePlan } from "@/lib/billing/entitlements";
 export async function GET() {
@@ -30,5 +30,7 @@ export async function POST(req: NextRequest) {
   const slug = `${slugify(parsed.data.name)}-${Math.random().toString(36).slice(2, 8)}`;
   const workspace = await prisma.workspace.create({ data: { name: parsed.data.name, slug, type: "team", ownerId: user.id,
     memberships: { create: { userId: user.id, role: "owner" } } } });
-  return NextResponse.json({ workspace: { id: workspace.id, name: workspace.name, slug: workspace.slug, type: workspace.type, role: "owner" } }, { status: 201 });
+  await auditWorkspace(workspace.id, user.id, "workspace.created", "workspace", workspace.id, { type: "team" });
+  return NextResponse.json({ workspace: { id: workspace.id, name: workspace.name, slug: workspace.slug, type: workspace.type, role: "owner" },
+    note: "Team collaboration (inviting members) requires a plan with team seats; this owner-only workspace can be upgraded first." }, { status: 201 });
 }

@@ -20,13 +20,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!access.ok) return access.response;
   if (!checkRateLimit(`health:${access.user.id}`, 10, 60_000)) return NextResponse.json({ error: { code: "RATE_LIMITED", message: "Too many scans. Wait a minute." } }, { status: 429 });
   const body = await req.json().catch(() => ({}));
-  const parsed = z.object({ scanType: z.enum(["manual","post_index","incremental"]).default("manual") }).safeParse(body ?? {});
+  const parsed = z.object({ scanType: z.enum(["manual","post_index","incremental","scheduled"]).default("manual"), idempotencyKey: z.string().min(1).max(100).optional(), schedule: z.boolean().optional() }).safeParse(body ?? {});
   if (!parsed.success) return NextResponse.json({ error: { code: "VALIDATION", message: "Invalid scan request." } }, { status: 400 });
   try {
-    const scan = await runHealthScan(id, access.user.id, parsed.data.scanType);
+    if (parsed.data.schedule) {
+      const job = await prisma.healthScanJob.upsert({
+        where: { idempotencyKey: `job:${id}:${parsed.data.idempotencyKey ?? new Date().toISOString().slice(0, 10)}` },
+        create: { projectId: id, requestedById: access.user.id, scanType: "scheduled",
+          idempotencyKey: `job:${id}:${parsed.data.idempotencyKey ?? new Date().toISOString().slice(0, 10)}` },
+        update: {} });
+      return NextResponse.json({ job, note: "Scheduled. A worker (cron endpoint) processes durable jobs; it is not running yet." }, { status: 202 });
+    }
+    const scan = await runHealthScan(id, access.user.id, parsed.data.scanType, parsed.data.idempotencyKey);
     return NextResponse.json({ scan });
   } catch (err) {
     const code = (err as { code?: string }).code;
-    return NextResponse.json({ error: { code: code ?? "SCAN_FAILED", message: err instanceof Error ? err.message : "Scan failed" } }, { status: code === "ENTITLEMENT_LIMIT" ? 402 : 500 });
+    return NextResponse.json({ error: { code: code ?? "SCAN_FAILED", message: err instanceof Error ? err.message : "Scan failed" } }, { status: code === "ENTITLEMENT_LIMIT" ? 402 : code === "SCAN_IN_PROGRESS" ? 409 : 500 });
   }
 }

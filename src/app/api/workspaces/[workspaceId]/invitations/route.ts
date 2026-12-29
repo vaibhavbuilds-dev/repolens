@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getAuthenticatedUser, authenticationRequiredResponse } from "@/lib/authz";
-import { requireWorkspacePermission, hashInvitationToken, newInvitationToken, sendInvitationEmail } from "@/lib/workspace/service";
+import { requireWorkspacePermission, hashInvitationToken, newInvitationToken, sendInvitationEmail, auditWorkspace } from "@/lib/workspace/service";
 import { canInviteRole, ROLES } from "@/lib/workspace/permissions";
 import { checkEntitlement } from "@/lib/billing/entitlements";
 import { checkRateLimit } from "@/lib/rateLimit";
@@ -30,6 +30,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
   const origin = process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
   const link = `${origin}/invitations/${token}`;
   const delivery = await sendInvitationEmail(email, link);
+  await auditWorkspace(workspaceId, user.id, "invitation.created", "invitation", invitation.id, { email, role: invitation.role });
   // The raw token is returned once to the inviter for copy-link delivery when
   // no email provider is configured; only its hash is stored.
   return NextResponse.json({ invitation: { id: invitation.id, email, role: invitation.role, expiresAt: invitation.expiresAt },
@@ -44,5 +45,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ w
   const parsed = z.object({ invitationId: z.string().min(1) }).safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: { code: "VALIDATION", message: "invitationId required." } }, { status: 400 });
   await prisma.workspaceInvitation.updateMany({ where: { id: parsed.data.invitationId, workspaceId, status: "pending" }, data: { status: "revoked" } });
+  await auditWorkspace(workspaceId, user.id, "invitation.revoked", "invitation", parsed.data.invitationId);
   return NextResponse.json({ revoked: true });
 }

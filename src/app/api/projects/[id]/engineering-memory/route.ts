@@ -59,7 +59,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
-  const access = await requireProjectAccess(id);
+  const access = await requireProjectAccess(id, "memory:contribute");
   if (!access.ok) return access.response;
   const parsed = CreateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {

@@ -16,6 +16,7 @@ model User {
   githubLogin String   @unique
   name        String?
   email       String?
+  emailVerified Boolean @default(false)
   image       String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -25,6 +26,7 @@ model User {
   memberships WorkspaceMembership[]
   invitationsSent WorkspaceInvitation[] @relation("InvitationSender")
   usageEvents UsageEvent[]
+  auditEvents WorkspaceAuditEvent[]
 
   @@index([githubLogin])
 }
@@ -83,6 +85,8 @@ model Project {
   verificationRuns VerificationRun[]
   memoryEvents  EngineeringMemoryEvent[]
   engineeringMemories EngineeringMemory[]
+  healthJobs HealthScanJob[]
+  coverageReports CoverageReport[]
 
   @@index([userId, updatedAt])
   @@index([workspaceId, updatedAt])
@@ -576,6 +580,12 @@ model HealthScan {
   startedAt DateTime @default(now())
   completedAt DateTime?
   durationMs Int?
+  partial Boolean @default(false)
+  scannedFiles Int @default(0)
+  totalFiles Int @default(0)
+  truncatedJson String @default("{}")
+  scoringVersion String @default("2.0.0")
+  requestedById String?
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   metrics HealthMetric[]
   findings HealthFinding[]
@@ -622,6 +632,9 @@ model HealthFinding {
   firstDetectedAt DateTime @default(now())
   lastDetectedAt DateTime @default(now())
   resolvedAt DateTime?
+  reviewedById String?
+  reviewedAt DateTime?
+  reviewNote String @default("")
   scan HealthScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
   @@unique([scanId, findingKey])
   @@index([scanId, severity])
@@ -669,6 +682,9 @@ model QualityGateEvaluation {
   status String // passed | failed | warning | not_computed | insufficient_evidence
   detailsJson String @default("[]")
   createdAt DateTime @default(now())
+  baselineScanId String?
+  baselineRevision String?
+  targetRevision String?
   gate QualityGate @relation(fields: [gateId], references: [id], onDelete: Cascade)
   scan HealthScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
   @@unique([gateId, scanId])
@@ -695,6 +711,7 @@ model Workspace {
   billingCustomer BillingCustomer?
   invoices InvoiceRecord[]
   usageEvents UsageEvent[]
+  auditEvents WorkspaceAuditEvent[]
   @@index([ownerId, type])
 }
 model WorkspaceMembership {
@@ -745,6 +762,8 @@ model Subscription {
   seatQuantity Int @default(1)
   currentPeriodEnd DateTime?
   cancelAtPeriodEnd Boolean @default(false)
+  lastEventCreatedAt DateTime?
+  lastEventId String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -755,6 +774,10 @@ model BillingEvent {
   eventType String
   workspaceId String?
   payloadJson String @default("{}")
+  status String @default("processed") // processing | processed | failed
+  attempts Int @default(1)
+  eventCreatedAt DateTime?
+  lastError String?
   processedAt DateTime @default(now())
   @@index([eventType, processedAt])
   @@index([workspaceId])
@@ -789,4 +812,56 @@ model UsageEvent {
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
   @@index([workspaceId, usageType, createdAt])
   @@index([workspaceId, periodKey])
+}
+
+model WorkspaceAuditEvent {
+  id String @id @default(cuid())
+  workspaceId String
+  actorId String?
+  action String
+  targetType String @default("")
+  targetId String?
+  metadataJson String @default("{}")
+  createdAt DateTime @default(now())
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, action])
+}
+model HealthScanJob {
+  id String @id @default(cuid())
+  projectId String
+  requestedById String?
+  scanType String @default("scheduled")
+  status String @default("pending") // pending | running | succeeded | failed | retrying | cancelled
+  idempotencyKey String @unique
+  attempts Int @default(0)
+  maxAttempts Int @default(3)
+  runAfter DateTime @default(now())
+  leaseExpiresAt DateTime?
+  lockedBy String?
+  lastError String?
+  scanId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@index([status, runAfter])
+  @@index([projectId, createdAt])
+}
+model CoverageReport {
+  id String @id @default(cuid())
+  projectId String
+  revisionSha String?
+  format String // lcov | cobertura | jacoco | istanbul
+  lineCoverage Float?
+  branchCoverage Float?
+  functionCoverage Float?
+  linesCovered Int @default(0)
+  linesTotal Int @default(0)
+  filesJson String @default("[]")
+  uploadedById String?
+  createdAt DateTime @default(now())
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@index([projectId, createdAt])
+  @@index([projectId, revisionSha])
 }

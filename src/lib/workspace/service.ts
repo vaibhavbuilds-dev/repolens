@@ -58,3 +58,18 @@ export async function sendInvitationEmail(email: string, link: string): Promise<
   }).catch(() => null);
   return { sent: Boolean(res?.ok), mode: "provider" };
 }
+
+/** Durable audit trail for sensitive workspace actions. Never store tokens/secrets. */
+export async function auditWorkspace(workspaceId: string, actorId: string | null, action: string,
+  targetType = "", targetId: string | null = null, metadata: Record<string, unknown> = {}) {
+  const safe = Object.fromEntries(Object.entries(metadata).filter(([k]) => !/token|secret|password|key/i.test(k)));
+  return prisma.workspaceAuditEvent.create({ data: { workspaceId, actorId, action, targetType, targetId, metadataJson: JSON.stringify(safe) } }).catch(() => null);
+}
+/** Resolve which workspace a new import belongs to. Defaults to personal;
+ *  an explicit workspace requires active membership with project:create. */
+export async function resolveImportWorkspace(userId: string, workspaceId?: string | null) {
+  if (!workspaceId) return ensurePersonalWorkspace(userId);
+  const membership = await requireWorkspacePermission(workspaceId, userId, "project:create");
+  if (!membership) return null;
+  return prisma.workspace.findFirst({ where: { id: workspaceId, archivedAt: null } });
+}

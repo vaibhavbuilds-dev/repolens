@@ -1,8 +1,17 @@
 import { prisma } from "@/lib/db";
-import { effectivePlanKey, getPlan, periodKey, type Plan } from "./plans";
+import { effectivePlanKey, effectiveSeatLimit, getPlan, periodKey, type Plan } from "./plans";
 export async function workspacePlan(workspaceId: string): Promise<Plan> {
   const sub = await prisma.subscription.findUnique({ where: { workspaceId } });
   return getPlan(effectivePlanKey(sub));
+}
+export async function workspaceSeatLimit(workspaceId: string): Promise<{ plan: Plan; limit: number; used: number; pending: number }> {
+  const [sub, used, pending] = await Promise.all([
+    prisma.subscription.findUnique({ where: { workspaceId } }),
+    prisma.workspaceMembership.count({ where: { workspaceId, status: "active" } }),
+    prisma.workspaceInvitation.count({ where: { workspaceId, status: "pending", expiresAt: { gt: new Date() } } }),
+  ]);
+  const plan = getPlan(effectivePlanKey(sub));
+  return { plan, limit: effectiveSeatLimit(plan, sub?.seatQuantity), used, pending };
 }
 export async function usageThisPeriod(workspaceId: string, usageType: string): Promise<number> {
   const agg = await prisma.usageEvent.aggregate({
@@ -28,9 +37,10 @@ export async function checkEntitlement(workspaceId: string, kind: "health_scan" 
       reason: used < plan.limits.repositories ? "" : `${plan.name} plan allows ${plan.limits.repositories} repositories. Upgrade to add more.` };
   }
   if (kind === "member") {
-    const used = await prisma.workspaceMembership.count({ where: { workspaceId, status: "active" } });
-    return { allowed: used < plan.limits.members, plan, used, limit: plan.limits.members,
-      reason: used < plan.limits.members ? "" : `${plan.name} plan allows ${plan.limits.members} member(s). Upgrade to invite more.` };
+    const seats = await workspaceSeatLimit(workspaceId);
+    const used = seats.used + seats.pending; // pending invitations reserve a seat
+    return { allowed: used < seats.limit, plan, used, limit: seats.limit,
+      reason: used < seats.limit ? "" : `${plan.name} plan allows ${seats.limit} seat(s) (${seats.used} active, ${seats.pending} pending). Upgrade or buy more seats to invite more.` };
   }
   const map = { health_scan: plan.limits.healthScansPerMonth, verification: plan.limits.verificationRunsPerMonth, ai_review: plan.limits.aiReviewsPerMonth } as const;
   const limit = map[kind]; const used = await usageThisPeriod(workspaceId, kind);
