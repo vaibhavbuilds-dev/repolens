@@ -85,6 +85,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       snapshots, deterministicFindings: preliminary.findings,
       memories: relevant.map((m) => ({ id: m.id, title: m.title, description: m.description })),
       headSha: revision.headSha,
+      userId: access.user.id,
     });
 
     const result = ai.status === "unavailable" ? preliminary : verifyChange({

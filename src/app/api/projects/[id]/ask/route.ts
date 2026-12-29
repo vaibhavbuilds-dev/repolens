@@ -90,6 +90,7 @@ export async function POST(
         content: m.content,
       })),
       chunks,
+      userId: access.user.id,
     });
 
     // Verify all citations against real indexed files/lines in SQLite

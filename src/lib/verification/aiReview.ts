@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { callConfiguredProvider, getAIProviderStatus } from "../ai/provider";
+import { resolveUserAIStatus } from "../ai/byok";
 import type { SourceSnapshot } from "./snapshots";
 import type { VerificationFindingInput } from "./engine";
 
@@ -62,8 +63,9 @@ export async function runAiReview(args: {
   deterministicFindings: VerificationFindingInput[];
   memories: Array<{ id: string; title: string; description: string }>;
   headSha: string;
+  userId?: string;
 }): Promise<AiReviewResult> {
-  const status = getAIProviderStatus();
+  const status = args.userId ? await resolveUserAIStatus(args.userId) : getAIProviderStatus();
   if (!status.configured || !status.provider) {
     return { status: "unavailable", findings: [], provider: null, model: null };
   }
