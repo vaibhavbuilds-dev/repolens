@@ -198,6 +198,10 @@ export function PullRequestImpactView({ projectId }: { projectId: string }) {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-lg font-semibold">#{result.pullRequest.number} · {result.pullRequest.title}</h2>
+                <div className="mt-2 flex flex-wrap gap-3 text-sm">
+                  <a className="text-blue-500 underline" href={`/projects/${projectId}/verification?pr=${result.pullRequest.number}`}>Verify this change</a>
+                  <a className="text-blue-500 underline" href={`/projects/${projectId}/engineering-memory`}>Engineering memories</a>
+                </div>
                 <p className="mt-1 text-xs text-[var(--text-muted)]">
                   {result.pullRequest.base.ref} ← {result.pullRequest.head.ref}
                   {result.pullRequest.author ? ` · by ${result.pullRequest.author}` : ""}

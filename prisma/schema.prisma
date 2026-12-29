@@ -73,6 +73,7 @@ model Project {
   generatedDocs GeneratedDoc[]
   pullRequests  PullRequestRecord[]
   verificationRuns VerificationRun[]
+  memoryEvents  EngineeringMemoryEvent[]
   engineeringMemories EngineeringMemory[]
 
   @@index([userId, updatedAt])
@@ -276,6 +277,7 @@ model PullRequestRecord {
 
   project   Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
   revisions PullRequestRevision[]
+  verificationRuns VerificationRun[]
 
   @@unique([projectId, number])
   @@index([projectId, updatedAt])
@@ -296,6 +298,8 @@ model PullRequestRevision {
   files       PullRequestChangedFile[]
   analysis    PullRequestImpactAnalysis?
   findings    PullRequestImpactFinding[]
+  verificationRuns VerificationRun[]
+  snapshots   VerificationSnapshot[]
 
   @@unique([pullRequestId, revisionKey])
   @@index([pullRequestId, createdAt])
@@ -369,6 +373,7 @@ model VerificationRun {
   pullRequestId String?
   revisionId  String?
   baseSha     String
+  mergeBaseSha String?
   headSha     String
   status      String   @default("incomplete")
   readiness   String   @default("insufficient_evidence")
@@ -376,19 +381,36 @@ model VerificationRun {
   coverage    Int      @default(0)
   summary     String
   checksJson  String   @default("[]")
+  metricsJson String   @default("{}")
+  verifierVersion String @default("2.0.0")
+  ruleSetVersion String @default("2.0.0")
+  aiStatus    String   @default("unavailable")
+  aiProvider  String?
+  aiModel     String?
+  durationMs  Int?
   createdAt   DateTime @default(now())
   completedAt DateTime?
+  executionCompletedAt DateTime?
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  pullRequest PullRequestRecord? @relation(fields: [pullRequestId], references: [id], onDelete: SetNull)
+  revision PullRequestRevision? @relation(fields: [revisionId], references: [id], onDelete: SetNull)
   findings VerificationFinding[]
+  snapshots VerificationSnapshot[]
+  ciChecks CiCheckRecord[]
 
   @@index([projectId, createdAt])
   @@index([revisionId])
+  @@index([pullRequestId, createdAt])
+  @@index([headSha])
+  @@index([readiness])
 }
 
 model VerificationFinding {
   id          String   @id @default(cuid())
   runId       String
+  ruleKey     String?
+  origin      String   @default("deterministic")
   category    String
   severity    String
   confidence  String
@@ -399,14 +421,20 @@ model VerificationFinding {
   symbolName  String?
   startLine   Int?
   endLine     Int?
+  sourceSha   String?
+  snapshotHash String?
   evidenceJson String @default("[]")
+  relatedMemoryIdsJson String @default("[]")
   recommendation String?
   createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   run VerificationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
 
   @@index([runId, severity])
   @@index([runId, category])
+  @@index([runId, status])
+  @@index([ruleKey])
 }
 
 model EngineeringMemory {
@@ -426,14 +454,93 @@ model EngineeringMemory {
   relatedPr     Int?
   revision      String?
   stale         Boolean  @default(false)
+  staleStatus   String   @default("current")
+  staleReason   String?
   supersedesId  String?
+  supersededById String?
+  authorId      String?
+  reviewerId    String?
+  version       Int      @default(1)
+  deletedAt     DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   verifiedAt    DateTime?
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  supersedes EngineeringMemory? @relation("MemorySupersession", fields: [supersedesId], references: [id], onDelete: SetNull)
+  supersededBy EngineeringMemory? @relation("MemorySupersededBy", fields: [supersededById], references: [id], onDelete: SetNull)
+  supersedesMemories EngineeringMemory[] @relation("MemorySupersession")
+  supersededByMemories EngineeringMemory[] @relation("MemorySupersededBy")
+  events EngineeringMemoryEvent[]
 
   @@index([projectId, category, status])
   @@index([projectId, stale, updatedAt])
   @@index([projectId, relatedPr])
+}
+
+
+model VerificationSnapshot {
+  id String @id @default(cuid())
+  runId String?
+  revisionId String?
+  projectId String
+  pullRequestNumber Int
+  path String
+  previousPath String?
+  kind String
+  commitSha String
+  blobSha String?
+  contentHash String?
+  byteCount Int @default(0)
+  language String?
+  status String
+  reason String?
+  retrievedAt DateTime @default(now())
+
+  run VerificationRun? @relation(fields: [runId], references: [id], onDelete: Cascade)
+  revision PullRequestRevision? @relation(fields: [revisionId], references: [id], onDelete: SetNull)
+
+  @@index([runId, status])
+  @@index([revisionId, path])
+  @@index([projectId, pullRequestNumber])
+}
+
+model CiCheckRecord {
+  id String @id @default(cuid())
+  runId String
+  githubCheckId String?
+  githubRunId String?
+  name String
+  workflowName String?
+  commitSha String
+  status String
+  conclusion String?
+  startedAt DateTime?
+  completedAt DateTime?
+  durationMs Int?
+  htmlUrl String?
+  createdAt DateTime @default(now())
+
+  run VerificationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, status])
+  @@index([commitSha])
+}
+
+model EngineeringMemoryEvent {
+  id String @id @default(cuid())
+  memoryId String
+  projectId String
+  actorId String?
+  eventType String
+  previousJson String?
+  nextJson String?
+  reason String?
+  createdAt DateTime @default(now())
+
+  memory EngineeringMemory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([memoryId, createdAt])
+  @@index([projectId, createdAt])
 }

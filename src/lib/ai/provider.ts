@@ -297,7 +297,7 @@ export async function fetchAIProviderJson(
   throw new AIProviderError(provider, null, true);
 }
 
-async function callConfiguredProvider(
+export async function callConfiguredProvider(
   status: AIProviderStatus,
   systemPrompt: string,
   messages: AIChatMessage[]
