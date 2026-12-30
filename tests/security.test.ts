@@ -19,6 +19,7 @@ describe("Security & URL Validation", () => {
 
     const withGit = validateGitHubUrl("https://github.com/expressjs/express.git");
     expect(withGit.repo).toBe("express");
+    expect(withGit.normalizedUrl).toBe("https://github.com/expressjs/express");
 
     const withBranch = validateGitHubUrl("https://github.com/foo/bar/tree/develop");
     expect(withBranch.branch).toBe("develop");

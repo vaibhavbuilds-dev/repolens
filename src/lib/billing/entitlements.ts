@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
-import { effectivePlanKey, effectiveSeatLimit, getPlan, periodKey, type Plan } from "./plans";
+import { effectivePlanKey, effectiveSeatLimit, getPlan, periodKey, repositoryEntitlementDecision, type Plan } from "./plans";
+export { repositoryEntitlementDecision } from "./plans";
 export async function workspacePlan(workspaceId: string): Promise<Plan> {
   const sub = await prisma.subscription.findUnique({ where: { workspaceId } });
   return getPlan(effectivePlanKey(sub));
@@ -28,13 +29,20 @@ export async function recordUsage(args: { workspaceId: string; userId?: string; 
     update: {},
   });
 }
-export type EntitlementCheck = { allowed: boolean; plan: Plan; used: number; limit: number; reason: string };
-export async function checkEntitlement(workspaceId: string, kind: "health_scan" | "verification" | "ai_review" | "repository" | "member"): Promise<EntitlementCheck> {
+export type EntitlementCheck = { allowed: boolean; plan: Plan; used: number; limit: number; reason: string; ownerBypass?: boolean };
+
+export async function checkEntitlement(workspaceId: string, kind: "health_scan" | "verification" | "ai_review" | "repository" | "member", actorUserId?: string): Promise<EntitlementCheck> {
   const plan = await workspacePlan(workspaceId);
   if (kind === "repository") {
-    const used = await prisma.project.count({ where: { workspaceId } });
-    return { allowed: used < plan.limits.repositories, plan, used, limit: plan.limits.repositories,
-      reason: used < plan.limits.repositories ? "" : `${plan.name} plan allows ${plan.limits.repositories} repositories. Upgrade to add more.` };
+    const [used, workspace, ownerMembership] = await Promise.all([
+      prisma.project.count({ where: { workspaceId } }),
+      actorUserId ? prisma.workspace.findUnique({ where: { id: workspaceId }, select: { ownerId: true } }) : null,
+      actorUserId ? prisma.workspaceMembership.findFirst({
+        where: { workspaceId, userId: actorUserId, role: "owner", status: "active" }, select: { id: true },
+      }) : null,
+    ]);
+    const isWorkspaceOwner = Boolean(actorUserId && (workspace?.ownerId === actorUserId || ownerMembership));
+    return { plan, ...repositoryEntitlementDecision(plan, used, isWorkspaceOwner) };
   }
   if (kind === "member") {
     const seats = await workspaceSeatLimit(workspaceId);

@@ -41,7 +41,7 @@ export async function POST(req: Request) {
 
     const workspace = await resolveImportWorkspace(user.id, parsed.data.workspaceId);
     if (!workspace) return NextResponse.json({ error: { code: "FORBIDDEN", message: "You cannot create projects in that workspace." } }, { status: 403 });
-    const ent = await checkEntitlement(workspace.id, "repository");
+    const ent = await checkEntitlement(workspace.id, "repository", user.id);
     if (!ent.allowed) return NextResponse.json({ error: { code: "ENTITLEMENT_LIMIT", message: ent.reason } }, { status: 402 });
     // 1. Validate URL immediately (SSRF-safe)
     const { owner, repo, normalizedUrl, branch } = validateGitHubUrl(parsed.data.url);

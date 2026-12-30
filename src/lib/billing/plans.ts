@@ -58,3 +58,19 @@ export function effectivePlanKey(subscription: { planKey: string; status: string
 export function periodKey(date = new Date()): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
+
+export interface RepositoryEntitlementDecision {
+  allowed: boolean; used: number; limit: number; reason: string; ownerBypass?: boolean;
+}
+/** Repository-limit decision. Product rule: the workspace owner is never
+ *  locked out of importing into their own workspace by the plan's
+ *  repository cap (e.g. a personal workspace that already holds more
+ *  projects than the free plan allows). Non-owner members stay capped,
+ *  and every other quota (health scans, verification, AI, seats) is
+ *  enforced for owners exactly as before. */
+export function repositoryEntitlementDecision(plan: Plan, used: number, isWorkspaceOwner: boolean): RepositoryEntitlementDecision {
+  const limit = plan.limits.repositories;
+  if (isWorkspaceOwner) return { allowed: true, used, limit, reason: "", ownerBypass: true };
+  return { allowed: used < limit, used, limit,
+    reason: used < limit ? "" : `${plan.name} plan allows ${limit} repositories. Upgrade to add more.` };
+}
