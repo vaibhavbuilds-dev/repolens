@@ -65,7 +65,7 @@ export async function POST(req: Request) {
 
     const workspace = await resolveImportWorkspace(user.id, String(formData.get("workspaceId") ?? "") || null);
     if (!workspace) throw new RepoLensError({ code: "FORBIDDEN", message: "You cannot create projects in that workspace.", recoveryAction: "Choose your personal workspace or one where you can create projects.", retryable: false }, 403);
-    const ent = await checkEntitlement(workspace.id, "repository");
+    const ent = await checkEntitlement(workspace.id, "repository", user.id);
     if (!ent.allowed) throw new RepoLensError({ code: "ENTITLEMENT_LIMIT", message: ent.reason, recoveryAction: "Upgrade the workspace plan or remove a repository.", retryable: false }, 402);
     const baseProjectName =
       String(formData.get("projectName") ?? "").trim() ||
