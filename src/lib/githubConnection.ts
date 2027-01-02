@@ -1,33 +1,24 @@
-import { prisma } from "@/lib/db";
-import { byokEncryptionAvailable, decryptApiKey, encryptApiKey } from "@/lib/ai/byok";
+import { getToken } from "next-auth/jwt";
 
 /**
- * Per-user GitHub OAuth token, encrypted at rest with the same AES-256-GCM
- * envelope as BYOK keys (BYOK_ENCRYPTION_KEY). The plaintext token is only
- * decrypted server-side for that same user's private-repo import/reanalyze
- * and is never returned to the browser or logged. If encryption is not
- * configured we store nothing rather than storing a raw token.
+ * Private-repository access via the user's own GitHub OAuth token.
+ * The token lives only inside the encrypted, httpOnly NextAuth session JWT
+ * (set in src/auth.ts at sign-in, never copied into the session object, so
+ * it is never exposed to the browser). Server routes decrypt it here for
+ * that same user's private-repo import/reanalyze. Nothing is stored in the
+ * database; signing out or session expiry (30 days) ends access, and the
+ * user can revoke it any time in GitHub Settings > Applications.
  */
 export const GITHUB_OAUTH_SCOPE = "read:user user:email repo";
 
-export async function saveGitHubToken(userId: string, accessToken: string, scope?: string | null): Promise<boolean> {
-  if (!accessToken || !byokEncryptionAvailable()) return false;
-  const encrypted = encryptApiKey(accessToken);
-  await prisma.gitHubConnection.upsert({
-    where: { userId },
-    create: { userId, ...encrypted, scope: scope ?? GITHUB_OAUTH_SCOPE },
-    update: { ...encrypted, scope: scope ?? GITHUB_OAUTH_SCOPE },
-  });
-  return true;
-}
-
-export async function getGitHubToken(userId: string | null | undefined): Promise<string | null> {
-  if (!userId || !byokEncryptionAvailable()) return null;
-  const record = await prisma.gitHubConnection.findUnique({ where: { userId } });
-  if (!record) return null;
-  try { return decryptApiKey(record); } catch { return null; }
-}
-
-export async function deleteGitHubToken(userId: string): Promise<void> {
-  await prisma.gitHubConnection.deleteMany({ where: { userId } });
+export async function getGitHubTokenFromRequest(req: Request): Promise<string | null> {
+  const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+  if (!secret) return null;
+  try {
+    const token = await getToken({ req: req as never, secret });
+    const access = (token as { githubAccessToken?: unknown } | null)?.githubAccessToken;
+    return typeof access === "string" && access ? access : null;
+  } catch {
+    return null;
+  }
 }
