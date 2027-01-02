@@ -24,7 +24,7 @@ const FLOW = [
 
 const IMPACT = [
   { file: "src/lib/ingestion/githubFetcher.ts", hits: "import route · analysis pipeline · 8 tests", level: "Direct" },
-  { file: "src/lib/analyzer/dependencyResolver.ts", hits: "architecture graph · code flows · impact view", level: "Direct" },
+  { file: "src/lib/analysis/dependencyResolver.ts", hits: "architecture graph · code flows · impact view", level: "Direct" },
   { file: "src/auth.ts", hits: "every project page · all project APIs", level: "Verified" },
 ];
 
@@ -53,7 +53,8 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
     return () => window.clearInterval(id);
   }, []);
 
-  const ctaHref = signedIn ? "/dashboard" : "/login";
+  const ctaHref = signedIn ? "/dashboard" : "/demo";
+  const navHref = signedIn ? "/dashboard" : "/login";
   const ctaLabel = signedIn ? "Open dashboard" : "Explore RepoLens";
 
   return (
@@ -73,7 +74,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
               className="hidden rounded-full border border-white/20 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white transition hover:border-white/50 sm:block">
               GitHub
             </a>
-            <Link href={ctaHref}
+            <Link href={navHref}
               className="rounded-full bg-blue-600 px-5 py-2.5 text-xs font-semibold uppercase tracking-widest text-white transition hover:bg-blue-500">
               {signedIn ? "Dashboard" : "Sign in"}
             </Link>
@@ -101,8 +102,8 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             <MagneticLink href={ctaHref} className="inline-block rounded-full bg-blue-600 px-8 py-4 text-sm font-semibold text-white hover:bg-blue-500">
               {ctaLabel} →
             </MagneticLink>
-            <MagneticLink href={ctaHref} className="inline-block rounded-full border border-white/25 px-8 py-4 text-sm font-semibold text-white hover:border-white/60">
-              Explore demo project
+            <MagneticLink href="/demo" className="inline-block rounded-full border border-white/25 px-8 py-4 text-sm font-semibold text-white hover:border-white/60">
+              Explore demo — no login
             </MagneticLink>
           </div>
         </section>
@@ -228,7 +229,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             {[
               ["Static analysis only", "Your code is read, never executed by the analysis engine."],
               ["Evidence, labelled", "Verified connections are solid, inferred ones dashed — uncertainty is shown, not hidden."],
-              ["Your projects stay yours", "GitHub login, owner-scoped projects, no password ever asked."],
+              ["Your projects stay yours", "Private repos import through your own GitHub login, and your token is never shown to the browser. Projects stay owner-scoped, and no password is ever asked."],
             ].map(([t, b]) => (
               <article key={t} className="rl-panel landing-reveal rounded-[24px] p-8">
                 <h3 className="text-xl font-semibold text-white">{t}</h3>
@@ -251,17 +252,21 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             <MagneticLink href={ctaHref} className="inline-block rounded-full bg-blue-600 px-10 py-5 text-base font-semibold text-white hover:bg-blue-500">
               {ctaLabel} →
             </MagneticLink>
-            <MagneticLink href="/dashboard" className="inline-block rounded-full border border-white/25 px-10 py-5 text-base font-semibold text-white hover:border-white/60">
-              Open dashboard
+            <MagneticLink href={signedIn ? "/dashboard" : "/demo"} className="inline-block rounded-full border border-white/25 px-10 py-5 text-base font-semibold text-white hover:border-white/60">
+              {signedIn ? "Open dashboard" : "Try the public demo"}
             </MagneticLink>
           </div>
-          <p className="landing-reveal mt-6 text-sm text-neutral-500">Free to use. Login is through GitHub.</p>
+          <p className="landing-reveal mt-6 text-sm text-neutral-500">Free to use. Demo needs no login; importing your own repo uses GitHub login, private repos included.</p>
         </section>
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 py-8 text-xs uppercase tracking-widest text-neutral-500">
           <span>© 2026 RepoLens</span>
-          <a href="https://github.com/vaibhavbuilds-dev/repolens" target="_blank" rel="noreferrer" className="transition hover:text-white">
-            Open source on GitHub
-          </a>
+          <div className="flex flex-wrap items-center gap-6">
+            <Link href="/privacy" className="transition hover:text-white">Privacy</Link>
+            <Link href="/demo" className="transition hover:text-white">Public demo</Link>
+            <a href="https://github.com/vaibhavbuilds-dev/repolens" target="_blank" rel="noreferrer" className="transition hover:text-white">
+              Open source on GitHub
+            </a>
+          </div>
         </div>
         <p aria-hidden="true" className="-mb-[0.18em] w-full max-w-full select-none whitespace-nowrap text-center text-[clamp(2.75rem,15.5vw,15rem)] font-bold leading-[0.85] tracking-tighter text-white/[0.13]">
           REPOLENS
