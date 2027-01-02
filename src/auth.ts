@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import GitHub from "next-auth/providers/github";
 import { prisma } from "@/lib/db";
 import { fetchVerifiedEmails } from "@/lib/githubEmails";
+import { GITHUB_OAUTH_SCOPE } from "@/lib/githubConnection";
 
 type GitHubProfile = {
   id?: number | string;
@@ -12,7 +13,9 @@ type GitHubProfile = {
 };
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [GitHub({ authorization: { params: { scope: "read:user user:email" } } })],
+  // repo scope lets a signed-in user import their own private repositories.
+  // Existing users must sign in again once to grant the new scope.
+  providers: [GitHub({ authorization: { params: { scope: GITHUB_OAUTH_SCOPE } } })],
   session: {
     strategy: "jwt",
     maxAge: 30 * 24 * 60 * 60,
@@ -27,10 +30,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
       if (!githubId || !githubLogin) return token;
 
-      // Real verification only: ask GitHub which addresses it has verified.
-      // A profile email string is never treated as verified. If the API
-      // cannot establish verification, keep any previously verified address
-      // instead of erasing it, and never mark unverified as verified.
+      // Keep the OAuth token only inside this encrypted JWT. It is never
+      // copied into the session object, so the browser never sees it.
+      // Server routes read it via getGitHubTokenFromRequest for private
+      // repository import/reanalyze by this same user.
+      if (account.access_token) token.githubAccessToken = account.access_token;
+
       const verifiedEmails = account.access_token ? await fetchVerifiedEmails(account.access_token) : [];
       const existing = await prisma.user.findUnique({ where: { githubId }, select: { email: true, emailVerified: true, verifiedEmailsJson: true } });
       const priorVerified: string[] = (() => { try { return JSON.parse(existing?.verifiedEmailsJson ?? "[]"); } catch { return []; } })();
@@ -58,8 +63,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       token.userId = user.id;
       token.githubLogin = user.githubLogin;
 
-      // Optional, explicit migration for a single trusted initial owner.
-      // Set AUTH_INITIAL_OWNER_GITHUB_LOGIN to adopt pre-auth local projects.
       const initialOwnerLogin = process.env.AUTH_INITIAL_OWNER_GITHUB_LOGIN?.trim();
       if (
         initialOwnerLogin &&
