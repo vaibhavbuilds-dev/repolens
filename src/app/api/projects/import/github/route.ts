@@ -3,7 +3,8 @@ import { z } from "zod";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/db";
 import { validateGitHubUrl } from "@/lib/security";
-import { fetchPublicGitHubRepo } from "@/lib/ingestion/githubFetcher";
+import { fetchGitHubRepo } from "@/lib/ingestion/githubFetcher";
+import { getGitHubTokenFromRequest } from "@/lib/githubConnection";
 import { runAnalysisPipeline } from "@/lib/analysis/pipeline";
 import { errorToResponse } from "@/lib/apiHelpers";
 import { slugify } from "@/lib/utils";
@@ -43,13 +44,13 @@ export async function POST(req: Request) {
     if (!workspace) return NextResponse.json({ error: { code: "FORBIDDEN", message: "You cannot create projects in that workspace." } }, { status: 403 });
     const ent = await checkEntitlement(workspace.id, "repository", user.id);
     if (!ent.allowed) return NextResponse.json({ error: { code: "ENTITLEMENT_LIMIT", message: ent.reason } }, { status: 402 });
-    // 1. Validate URL immediately (SSRF-safe)
     const { owner, repo, normalizedUrl, branch } = validateGitHubUrl(parsed.data.url);
 
-    // 2. Fetch repository contents synchronously first so errors (404, private, rate limit, network) return cleanly!
-    const fetched = await fetchPublicGitHubRepo(parsed.data.url);
+    // Private repositories use this user's own OAuth token from the
+    // encrypted session JWT; it is never exposed to the browser.
+    const accessToken = await getGitHubTokenFromRequest(req);
+    const fetched = await fetchGitHubRepo(parsed.data.url, accessToken);
 
-    // 3. Create project + analysis run record
     const uniqueSuffix = crypto.randomBytes(3).toString("hex");
     const project = await prisma.project.create({
       data: {
@@ -65,6 +66,7 @@ export async function POST(req: Request) {
         commitHash: fetched.commitHash,
         description: fetched.description,
         analysisStatus: "running",
+        metadataJson: JSON.stringify({ isPrivate: fetched.isPrivate }),
       },
     });
 
@@ -80,7 +82,6 @@ export async function POST(req: Request) {
       },
     });
 
-    // 4. Execute analysis pipeline
     await runAnalysisPipeline({
       projectId: project.id,
       projectName: project.name,
@@ -93,7 +94,7 @@ export async function POST(req: Request) {
 
     await recordUsage({ workspaceId: workspace.id, userId: user.id, projectId: project.id, usageType: "repository_import", idempotencyKey: `usage:import:${project.id}` });
     return NextResponse.json(
-      { projectId: project.id, runId: run.id, status: "completed", workspaceId: workspace.id },
+      { projectId: project.id, runId: run.id, status: "completed", workspaceId: workspace.id, isPrivate: fetched.isPrivate },
       { status: 201 }
     );
   } catch (err) {
