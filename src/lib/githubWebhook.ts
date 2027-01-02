@@ -20,16 +20,16 @@ export interface PullRequestEvent {
 export const PR_ACTIONS = new Set(["opened", "synchronize", "reopened", "ready_for_review"]);
 
 export function buildPrComment(input: { projectName: string; prNumber: number; changedFiles: string[]; impactedFiles: string[]; projectUrl: string }): string {
-  const changed = input.changedFiles.slice(0, 30).map((f) => `- \`" + f + "\`").join("\n") || "- (none reported)";
-  const impacted = input.impactedFiles.slice(0, 30).map((f) => `- \`" + f + "\`").join("\n") || "- No indexed dependents found for these files.";
+  const changed = input.changedFiles.slice(0, 30).map((f) => "- " + f).join("\n") || "- (none reported)";
+  const impacted = input.impactedFiles.slice(0, 30).map((f) => "- " + f).join("\n") || "- No indexed dependents found for these files.";
   return [
     "## RepoLens impact check",
     "",
-    `Project **${input.projectName}** · PR #${input.prNumber}`,
+    "Project **" + input.projectName + "** · PR #" + input.prNumber,
     "",
-    `### Changed files (${input.changedFiles.length})`, changed, "",
-    `### Indexed files that depend on them (${input.impactedFiles.length})`, impacted, "",
-    `Full blast-radius graph: ${input.projectUrl}`,
+    "### Changed files (" + input.changedFiles.length + ")", changed, "",
+    "### Indexed files that depend on them (" + input.impactedFiles.length + ")", impacted, "",
+    "Full blast-radius graph: " + input.projectUrl,
     "",
     "_Static analysis only — RepoLens never executes your code. This is a neutral check, not a pass/fail gate._",
   ].join("\n");
@@ -43,22 +43,22 @@ function base64url(input: Buffer | string): string {
  *  env vars set by the owner; returns null when not configured. */
 export function gitHubAppJwt(nowSeconds = Math.floor(Date.now() / 1000)): string | null {
   const appId = process.env.GITHUB_APP_ID?.trim();
-  const privateKey = process.env.GITHUB_APP_PRIVATE_KEY?.replace(/\\n/g, "\n").trim();
+  const privateKey = process.env.GITHUB_APP_PRIVATE_KEY?.split("\\n").join("\n").trim();
   if (!appId || !privateKey) return null;
   const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const payload = base64url(JSON.stringify({ iat: nowSeconds - 60, exp: nowSeconds + 540, iss: appId }));
   const signer = createSign("RSA-SHA256");
-  signer.update(`${header}.${payload}`);
+  signer.update(header + "." + payload);
   const signature = signer.sign(privateKey).toString("base64url");
-  return `${header}.${payload}.${signature}`;
+  return header + "." + payload + "." + signature;
 }
 
 export async function gitHubInstallationToken(installationId: number): Promise<string | null> {
   const jwt = gitHubAppJwt();
   if (!jwt) return null;
-  const res = await fetch(`https://api.github.com/app/installations/${installationId}/access_tokens`, {
+  const res = await fetch("https://api.github.com/app/installations/" + installationId + "/access_tokens", {
     method: "POST",
-    headers: { Authorization: `Bearer ${jwt}`, Accept: "application/vnd.github+json", "User-Agent": "RepoLens/1.0" },
+    headers: { Authorization: "Bearer " + jwt, Accept: "application/vnd.github+json", "User-Agent": "RepoLens/1.0" },
   }).catch(() => null);
   if (!res?.ok) return null;
   const data = (await res.json().catch(() => null)) as { token?: string } | null;
@@ -66,8 +66,8 @@ export async function gitHubInstallationToken(installationId: number): Promise<s
 }
 
 export async function gitHubApi(token: string, path: string, init?: RequestInit): Promise<Response | null> {
-  return fetch(`https://api.github.com${path}`, {
+  return fetch("https://api.github.com" + path, {
     ...init,
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "RepoLens/1.0", "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "User-Agent": "RepoLens/1.0", "Content-Type": "application/json", ...(init?.headers ?? {}) },
   }).catch(() => null);
 }
