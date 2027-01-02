@@ -12,6 +12,7 @@ export interface GitHubFetchResult {
   defaultBranch: string;
   commitHash: string | null;
   description: string | null;
+  isPrivate: boolean;
   files: RawRepoFile[];
   excluded: ExcludedFileEntry[];
 }
@@ -68,14 +69,15 @@ function tooLargeError(reportedBytes?: number): RepoLensError {
   }, 413);
 }
 
-function getGitHubHeaders(): Record<string, string> {
+function getGitHubHeaders(accessToken?: string | null): Record<string, string> {
   const headers: Record<string, string> = {
     "User-Agent": "RepoLens/1.0",
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
   };
-  if (process.env.GITHUB_TOKEN?.trim()) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN.trim()}`;
+  const token = accessToken?.trim() || process.env.GITHUB_TOKEN?.trim();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
   return headers;
 }
@@ -191,9 +193,9 @@ function handleGitHubStatus(response: Response, owner: string, repo: string): vo
       code: "GITHUB_NOT_FOUND_OR_PRIVATE",
       message: `Repository "${owner}/${repo}" could not be accessed.`,
       reason:
-        "It may be private, deleted, renamed, or misspelled. Private repository OAuth is not enabled in this MVP.",
+        "It may be private, deleted, renamed, or misspelled. Private repositories need you to sign in with GitHub and grant repo access.",
       recoveryAction:
-        "Verify the URL is a public GitHub repository, or download it locally and use Upload ZIP.",
+        "Verify the URL, sign in again with GitHub and grant repo access for a private repository, or download it locally and use Upload ZIP.",
       retryable: false,
     }, 404);
   }
@@ -334,11 +336,16 @@ async function readArchiveBounded(guarded: GuardedResponse): Promise<Buffer> {
 }
 
 /**
- * Fetches metadata and archive contents of a public GitHub repository safely.
+ * Fetches metadata and archive contents of a GitHub repository safely.
+ * Public repositories work without a token; private repositories require
+ * the signed-in user's GitHub access token with repo access.
  */
-export async function fetchPublicGitHubRepo(rawUrl: string): Promise<GitHubFetchResult> {
+export async function fetchGitHubRepo(
+  rawUrl: string,
+  accessToken?: string | null
+): Promise<GitHubFetchResult> {
   const { owner, repo, branch: requestedBranch, normalizedUrl } = validateGitHubUrl(rawUrl);
-  const headers = getGitHubHeaders();
+  const headers = getGitHubHeaders(accessToken);
 
   // 1. Repository metadata
   const metaUrl = "https://api.github.com/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo);
@@ -358,12 +365,14 @@ export async function fetchPublicGitHubRepo(rawUrl: string): Promise<GitHubFetch
     throw err;
   }
 
-  if (meta.private) {
+  if (meta.private && !accessToken?.trim()) {
     throw new RepoLensError({
-      code: "PRIVATE_REPO_UNSUPPORTED",
-      message: "Repository \"" + owner + "/" + repo + "\" is private.",
-      reason: "Private repository OAuth is planned for a future release.",
-      recoveryAction: "Use a public repository or upload a local ZIP archive.",
+      code: "PRIVATE_REPO_SIGN_IN",
+      message:
+        "Repository \"" + owner + "/" + repo + "\" is private. Sign in again with GitHub and grant repo access to import it.",
+      reason: "Private repositories need a signed-in GitHub account with repo access.",
+      recoveryAction:
+        "Sign out and sign in again with GitHub, grant repo access, then retry — or download the repository locally and use Upload ZIP.",
       retryable: false,
     }, 403);
   }
@@ -418,7 +427,15 @@ export async function fetchPublicGitHubRepo(rawUrl: string): Promise<GitHubFetch
     defaultBranch,
     commitHash,
     description: meta.description ?? null,
+    isPrivate: Boolean(meta.private),
     files: extracted.files,
     excluded: extracted.excluded,
   };
+}
+
+/**
+ * Backwards-compatible wrapper for public-repository imports.
+ */
+export async function fetchPublicGitHubRepo(rawUrl: string): Promise<GitHubFetchResult> {
+  return fetchGitHubRepo(rawUrl);
 }
