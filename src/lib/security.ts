@@ -77,7 +77,7 @@ export function validateGitHubUrl(rawUrl: string): ParsedGitHubUrl {
       message: "URLs containing embedded credentials are rejected.",
       reason: "RepoLens does not accept tokens or passwords inside repository URLs.",
       recoveryAction:
-        "Remove credentials from the URL. Private repositories require OAuth (not yet enabled).",
+        "Remove credentials from the URL. Private repositories work through GitHub sign-in — never put tokens in the URL.",
       retryable: true,
     });
   }
@@ -86,7 +86,7 @@ export function validateGitHubUrl(rawUrl: string): ParsedGitHubUrl {
   if (host !== "github.com" && host !== "www.github.com") {
     throw new RepoLensError({
       code: "UNSUPPORTED_HOST",
-      message: "Only public GitHub.com repositories are supported right now.",
+      message: "Only GitHub.com repositories are supported right now.",
       reason: `Host "${parsed.hostname}" is not github.com.`,
       recoveryAction:
         "Provide a github.com repository URL, or download your repo as a ZIP and use Upload ZIP.",

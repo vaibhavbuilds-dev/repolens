@@ -272,8 +272,8 @@ export function ImportSection({ onImported }: ImportSectionProps) {
             </div>
           </div>
           <p className="text-xs text-white/50">
-            Supports public <code className="font-mono">github.com</code> repositories (optional branch via{" "}
-            <code className="font-mono">/tree/branch</code>). Private repositories require OAuth (planned for a future release) — download privately and use <strong>Upload ZIP</strong> instead.
+            Supports public and private <code className="font-mono">github.com</code> repositories (optional branch via{" "}
+            <code className="font-mono">/tree/branch</code>). Private repositories use your GitHub login — sign in again once to grant repo access. You can also use <strong>Upload ZIP</strong> instead.
           </p>
         </form>
       ) : (
