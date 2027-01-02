@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { ensureDemoProject } from "@/lib/analysis/demoLoader";
-import { fetchPublicGitHubRepo } from "@/lib/ingestion/githubFetcher";
+import { fetchGitHubRepo } from "@/lib/ingestion/githubFetcher";
+import { getGitHubTokenFromRequest } from "@/lib/githubConnection";
 import { runAnalysisPipeline } from "@/lib/analysis/pipeline";
 import { claimProjectAnalysis } from "@/lib/analysis/runLock";
 import { errorToResponse } from "@/lib/apiHelpers";
@@ -11,7 +12,7 @@ import { requireProjectAccess } from "@/lib/authz";
 export const maxDuration = 300;
 
 export async function POST(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   let lockedProject: {
@@ -39,7 +40,6 @@ export async function POST(
       );
     }
 
-    // Atomically claim the project so two requests cannot start overlapping runs.
     const claimed = await claimProjectAnalysis(project.id);
     if (!claimed) {
       throw new RepoLensError(
@@ -66,7 +66,8 @@ export async function POST(
     }
 
     if (project.sourceType === "GITHUB" && project.repoUrl) {
-      const fetched = await fetchPublicGitHubRepo(project.repoUrl);
+      const accessToken = await getGitHubTokenFromRequest(req);
+      const fetched = await fetchGitHubRepo(project.repoUrl, accessToken);
       const run = await prisma.analysisRun.create({
         data: {
           projectId: project.id,
@@ -91,7 +92,6 @@ export async function POST(
       return NextResponse.json({ projectId: project.id, runId: run.id, status: "completed" });
     }
 
-    // For ZIP uploads, re-run static analysis over the stored repository files
     const storedFiles = await prisma.repositoryFile.findMany({
       where: { projectId: project.id },
       select: { path: true, content: true, size: true },
